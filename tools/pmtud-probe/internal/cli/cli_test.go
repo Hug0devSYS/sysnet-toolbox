@@ -242,3 +242,29 @@ func TestTextTCPLine(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 }
+
+func TestDuplicateTargetsAndExpectAboveMax(t *testing.T) {
+	w := &world{resolved: []netip.Addr{v4}}
+	code, out, errs := run(t, w, "--json", "-4", "a.example", "A.Example.", "192.0.2.10", "::ffff:192.0.2.10", "a.example")
+	if r := reports(t, out); code != ExitOK || len(r) != 2 || !strings.Contains(errs, "3 duplicate target(s) ignored") {
+		t.Fatalf("exit %d, %d reports, stderr %q", code, len(r), errs)
+	}
+	code, _, errs = run(t, w, "--max", "1400", "--expect-mtu", "1500", "x")
+	if code != ExitUnknown || !strings.Contains(errs, "can never be measured") {
+		t.Fatalf("exit %d %q", code, errs)
+	}
+}
+
+func TestInterruptedBeforeStart(t *testing.T) {
+	w := &world{resolved: []netip.Addr{v4}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var out, errb bytes.Buffer
+	code := Run(ctx, []string{"--json", "a.example", "b.example"}, &out, &errb, w.deps())
+	if code != ExitUnknown || !strings.Contains(errb.String(), "interrupted, 2 target(s) not probed") {
+		t.Fatalf("exit %d %q", code, errb.String())
+	}
+	if strings.Contains(out.String()+errb.String(), "cannot resolve") {
+		t.Fatalf("misleading resolve error: %s", out.String())
+	}
+}

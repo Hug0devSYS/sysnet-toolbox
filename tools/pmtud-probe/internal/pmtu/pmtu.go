@@ -100,15 +100,18 @@ type Report struct {
 	Route      probe.Route `json:"route"`
 	UpperBound int         `json:"upper_bound"`
 	PathMTU    int         `json:"path_mtu"` // 0 when unknown
-	MaxUDP     int         `json:"max_udp_payload,omitempty"`
-	TCPMSS     int         `json:"tcp_mss_for_path,omitempty"`
-	PMTUD      string      `json:"pmtud"`
-	PTB        []PTB       `json:"ptb,omitempty"`
-	TCP        *TCPCheck   `json:"tcp,omitempty"`
-	Findings   []Finding   `json:"findings"`
-	Status     Severity    `json:"status"`
-	Probes     []ProbeLog  `json:"probes"`
-	DurationMs int64       `json:"duration_ms"`
+	// Confirmed is the largest size known to reach the target when the
+	// search stopped early (interrupted or out of time); 0 otherwise.
+	Confirmed  int        `json:"confirmed_size,omitempty"`
+	MaxUDP     int        `json:"max_udp_payload,omitempty"`
+	TCPMSS     int        `json:"tcp_mss_for_path,omitempty"`
+	PMTUD      string     `json:"pmtud"`
+	PTB        []PTB      `json:"ptb,omitempty"`
+	TCP        *TCPCheck  `json:"tcp,omitempty"`
+	Findings   []Finding  `json:"findings"`
+	Status     Severity   `json:"status"`
+	Probes     []ProbeLog `json:"probes"`
+	DurationMs int64      `json:"duration_ms"`
 }
 
 // Options control a run.
@@ -212,9 +215,18 @@ func Run(ctx context.Context, target string, p probe.Prober, route probe.Route, 
 
 	pmtu, err := s.bisect(ctx, upper)
 	if err != nil {
+		partial := ""
+		if pmtu > 0 && (ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+			rep.Confirmed = pmtu
+			partial = fmt.Sprintf("; %d-byte packets were confirmed to reach %s before that", pmtu, addr)
+		}
 		switch {
-		case ctx.Err() != nil:
-			rep.add("interrupted", SevUnknown, "probing interrupted: "+ctx.Err().Error())
+		case errors.Is(ctx.Err(), context.DeadlineExceeded) || (ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded)):
+			rep.add("time-budget", SevUnknown, fmt.Sprintf(
+				"time budget exhausted after %d probes, search incomplete (raise --max-time, or lower --timeout/--retries)%s",
+				len(rep.Probes), partial))
+		case ctx.Err() != nil || errors.Is(err, context.Canceled):
+			rep.add("interrupted", SevUnknown, "probing interrupted"+partial)
 		case errors.Is(err, errPathLost):
 			rep.add("path-lost", SevUnknown, fmt.Sprintf(
 				"%s stopped answering even minimal probes during the search (loss or ICMP rate limiting); retry with a larger --timeout or --retries", addr))
@@ -294,7 +306,8 @@ func (s *search) classify(ctx context.Context, size int) (probe.Result, error) {
 }
 
 // bisect returns the largest size in [ctrl, upper] that reaches the target,
-// or 0 when not even the control probe does.
+// or 0 when not even the control probe does. On error it returns the largest
+// size confirmed so far (0 if none).
 func (s *search) bisect(ctx context.Context, upper int) (int, error) {
 	addr := s.p.Target()
 	r, err := s.test(ctx, s.ctrl)
@@ -317,7 +330,7 @@ func (s *search) bisect(ctx context.Context, upper int) (int, error) {
 	if upper > lo {
 		r, err := s.classify(ctx, upper)
 		if err != nil {
-			return 0, err
+			return lo, err
 		}
 		if r.Outcome == probe.Reply {
 			return upper, nil
@@ -334,7 +347,7 @@ func (s *search) bisect(ctx context.Context, upper int) (int, error) {
 		s.cand = 0
 		r, err := s.classify(ctx, size)
 		if err != nil {
-			return 0, err
+			return lo, err
 		}
 		if r.Outcome == probe.Reply {
 			lo = size

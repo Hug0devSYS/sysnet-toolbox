@@ -21,7 +21,7 @@ import (
 )
 
 // Version is overridden at build time with -ldflags "-X .../cli.Version=x.y.z".
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Exit codes (Nagios/Icinga compatible).
 const (
@@ -166,6 +166,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, deps *Dep
 		return fail("--retries must be in 0-10")
 	case cfg.color != "auto" && cfg.color != "always" && cfg.color != "never":
 		return fail("--color must be auto, always or never")
+	case cfg.max != 0 && cfg.expect > cfg.max:
+		return fail("--expect-mtu %d can never be measured with --max %d", cfg.expect, cfg.max)
 	}
 	if deps == nil {
 		deps = &Deps{}
@@ -189,8 +191,12 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, deps *Dep
 		}
 		targets = append(targets, ts...)
 	}
+	targets, dups := dedupe(targets)
 	if len(targets) == 0 {
 		return fail("no target given (see --help)")
+	}
+	if dups > 0 {
+		fmt.Fprintf(stderr, "pmtud-probe: %d duplicate target(s) ignored\n", dups)
 	}
 
 	var logMu sync.Mutex
@@ -207,9 +213,19 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, deps *Dep
 	notes := make([][]string, len(targets))
 	sem := make(chan struct{}, cfg.concurrency)
 	var wg sync.WaitGroup
+	skipped := 0
 	for i, t := range targets {
+		// Once interrupted, do not start new targets: they would only report
+		// a misleading "cannot resolve: operation was canceled".
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			skipped = len(targets) - i
+			break
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(i int, t string) {
 			defer wg.Done()
 			defer func() { <-sem }()
@@ -228,6 +244,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, deps *Dep
 	exit := ExitOK
 	for _, r := range reports {
 		exit = max(exit, exitCode(r.Status))
+	}
+	if skipped > 0 {
+		fmt.Fprintf(stderr, "pmtud-probe: interrupted, %d target(s) not probed\n", skipped)
+		exit = ExitUnknown
 	}
 	if cfg.json {
 		enc := json.NewEncoder(stdout)
@@ -400,6 +420,25 @@ func isUnreachable(r *pmtu.Report) bool {
 		}
 	}
 	return false
+}
+
+// dedupe removes repeated targets (names compared case-insensitively,
+// addresses in canonical form), keeping the first occurrence.
+func dedupe(targets []string) ([]string, int) {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(targets))
+	for _, t := range targets {
+		key := strings.ToLower(strings.TrimSuffix(t, "."))
+		if a, err := netip.ParseAddr(strings.Trim(t, "[]")); err == nil {
+			key = a.Unmap().String()
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, t)
+	}
+	return out, len(targets) - len(out)
 }
 
 func readTargets(r io.Reader) ([]string, error) {

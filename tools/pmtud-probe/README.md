@@ -139,7 +139,16 @@ One object per target and family:
 `oversize-rejected`, `local-route-mtu`, `kernel-pmtu-cache`,
 `ipv6-below-minimum`, `unexpected-mtu`, `mss-fits`, `mss-not-clamped`,
 `mss-inconclusive`, `tcp-connect`, `method-fallback`, `unreachable`,
-`path-lost`, `probe-error`, `resolve`, `interrupted`.
+`path-lost`, `probe-error`, `resolve`, `interrupted`, `time-budget`.
+
+When a search stops early (`interrupted` by SIGINT/SIGTERM, or
+`time-budget` when `--max-time` runs out), no MTU verdict is drawn — an
+incomplete search must not be mistaken for a black hole — but the largest
+size already confirmed to reach the target is kept in `confirmed_size` and
+in the finding message. After an interruption, targets not yet started are
+skipped (listed on stderr) and the exit code is UNKNOWN. Repeated targets
+(same name ignoring case and a trailing dot, same address including
+IPv4-mapped forms) are probed once.
 
 ## How it works
 

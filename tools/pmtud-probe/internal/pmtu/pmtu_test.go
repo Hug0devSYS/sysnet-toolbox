@@ -371,3 +371,50 @@ func TestMSSCheck(t *testing.T) {
 		})
 	}
 }
+
+// stopAfter wraps a simulated path and fails every probe after the n-th
+// with err, as the real prober does when its context ends.
+type stopAfter struct {
+	*simpath.Path
+	n   int
+	err error
+}
+
+func (s *stopAfter) Probe(ctx context.Context, size int, timeout time.Duration) (probe.Result, error) {
+	if len(s.Path.Sizes) >= s.n {
+		return probe.Result{}, s.err
+	}
+	return s.Path.Probe(ctx, size, timeout)
+}
+
+func TestTimeBudgetKeepsPartialResult(t *testing.T) {
+	// Black hole at 1400: the search needs many probes; stop after 6.
+	p := &simpath.Path{Dst: dst4, Hops: []*simpath.Hop{{Addr: r1, MTU: 1400}}}
+	rep := Run(context.Background(), "x", &stopAfter{p, 6, context.DeadlineExceeded}, route(1500),
+		Options{Timeout: time.Second})
+	mustFinding(t, rep, "time-budget", SevUnknown)
+	if has(rep, "interrupted", SevUnknown) || has(rep, "pmtud-black-hole", SevCritical) {
+		t.Fatalf("an incomplete search must not conclude: %+v", rep.Findings)
+	}
+	if rep.Confirmed < 68 || rep.Confirmed > 1400 || rep.PathMTU != 0 || rep.Status != SevUnknown {
+		t.Fatalf("confirmed %d, path MTU %d, status %s", rep.Confirmed, rep.PathMTU, rep.Status)
+	}
+	if !strings.Contains(rep.Findings[len(rep.Findings)-1].Message, "confirmed to reach") {
+		t.Fatalf("%+v", rep.Findings)
+	}
+}
+
+func TestInterruptedMidSearch(t *testing.T) {
+	p := &simpath.Path{Dst: dst4, Hops: []*simpath.Hop{{Addr: r1, MTU: 1400}}}
+	rep := Run(context.Background(), "x", &stopAfter{p, 4, context.Canceled}, route(1500), Options{Timeout: time.Second})
+	mustFinding(t, rep, "interrupted", SevUnknown)
+	if has(rep, "time-budget", SevUnknown) || rep.Confirmed == 0 {
+		t.Fatalf("%+v confirmed %d", rep.Findings, rep.Confirmed)
+	}
+	// Stopped before the control probe answered: nothing confirmed.
+	p = &simpath.Path{Dst: dst4}
+	rep = Run(context.Background(), "x", &stopAfter{p, 0, context.Canceled}, route(1500), Options{})
+	if !has(rep, "interrupted", SevUnknown) || rep.Confirmed != 0 {
+		t.Fatalf("%+v confirmed %d", rep.Findings, rep.Confirmed)
+	}
+}
