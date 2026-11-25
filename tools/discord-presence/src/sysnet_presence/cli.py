@@ -32,6 +32,7 @@ TOOLS = {
     "syslog-triage": "Log pattern triage",
     "cert-inventory": "Certificate store audit",
     "ntp-skew": "NTP source consistency check",
+    "rogue-dhcp": "Rogue DHCP server watch",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
