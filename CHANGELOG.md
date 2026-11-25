@@ -7,6 +7,50 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-11-25
+
+### Added
+
+- **rogue-dhcp 0.1.0** (Python, standard library only): rogue DHCPv4 and
+  DHCPv6 server detection.
+  - Live capture on an `AF_PACKET` socket with a classic BPF filter (only
+    DHCP server traffic leaves the kernel), 802.1Q/QinQ frames decoded;
+    offline analysis of pcap/pcapng files (gzip, Ethernet, SLL, SLL2)
+    without privileges; `--write` saves the server frames seen.
+  - Optional probe: one DHCPDISCOVER with the broadcast flag and a vendor
+    class identifying the probe, one DHCPv6 SOLICIT without Rapid Commit;
+    never a REQUEST, so no lease is bound.
+  - Allow-list of IPv4 server identifiers, IPv6 source addresses, DHCPv6
+    DUIDs and source MACs (`--allow`, `--allow-file`), strict for both
+    families once given.
+  - Findings: `rogue-server`, `spoofed-server`, `multiple-servers`,
+    `server-id-multiple-macs` (direct replies only; relayed replies from a
+    router pair are normal), `inconsistent-options` between servers of the
+    same subnet, `router-outside-subnet`, `wide-static-routes` (option 121
+    prefixes of /1 to /8, TunnelVision / CVE-2024-3661), `wpad-offered`,
+    `authorized-silent`, `no-answer`, `no-server-identifier`,
+    `decode-errors`.
+  - Text (network strings escaped), JSON, `--follow` event lines and JSON
+    lines, syslog; Nagios exit codes.
+  - `lab/dhcp-lab.sh`: legitimate and rogue dnsmasq servers in network
+    namespaces, checked end to end.
+
+### Fixed
+
+- **pmtud-probe 0.1.1**: an exhausted `--max-time` was reported as
+  "probing interrupted: context deadline exceeded"; it is now
+  `time-budget`, and both early stops keep the largest size already
+  confirmed (`confirmed_size`) instead of discarding it.
+- **pmtud-probe 0.1.1**: after SIGINT/SIGTERM every target not yet started
+  reported a misleading resolution error; such targets are now skipped and
+  listed, and the exit code is UNKNOWN.
+
+### Changed
+
+- **pmtud-probe 0.1.1**: duplicate targets are probed once; `--expect-mtu`
+  above `--max` is rejected.
+- **sysnet-presence 0.1.4**: description for `rogue-dhcp`.
+
 ## 2026-11-20
 
 ### Added

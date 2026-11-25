@@ -20,7 +20,6 @@ All P2 items of the initial backlog are done.
 
 | # | Tool | Language | Problem solved | Effort |
 |---|------|----------|----------------|--------|
-| 11 | `rogue-dhcp` | Python | Passive listening for DHCP offers, alert on any unauthorised server. | S |
 | 12 | `disk-forecast` | Bash | Forecast filesystem saturation by regression over `df` history; cron/Nagios output. | S |
 | 13 | `bgp-sanity` | Python | RPKI/ROA validity, IRR consistency and global visibility of announced prefixes via RIPEstat. | M |
 
@@ -58,6 +57,9 @@ All P2 items of the initial backlog are done.
 | `ad-time-audit` | PowerShell | P2 | Audit the Active Directory time hierarchy (read-only, w32tm and registry over WinRM): the PDC emulator of the forest root syncs from reliable external sources (`NtpServer` flags, `Type=NTP`) while every other DC and member uses `NT5DS`, virtualised DCs with the Hyper-V/VMware time provider still enabled (the classic DC clock jump), `AnnounceFlags`/`ReliableTimeSource` misplaced, `MaxPos/NegPhaseCorrection` left at "unlimited", hosts drifting towards the 5-minute Kerberos skew limit; measures each DC with `ntp-skew`'s logic. | M |
 | `ptp-watch` | Go | P3 | IEEE 1588 PTP health for linuxptp hosts without privileges beyond the `pmc` UDS socket: grandmaster identity and changes, clock class/accuracy, offset from master and mean path delay against thresholds, port states (FAULTY, LISTENING too long), `phc2sys` lag between the PHC and the system clock, BMCA flapping between grandmasters; Nagios and Prometheus textfile output. Complements `ntp-skew` for sub-microsecond time. | M |
 | `nic-audit` | Bash | P3 | Server NIC sanity across Linux hosts without dependencies (`ethtool`, `/sys/class/net`): negotiated speed below capability, half duplex, rx/tx ring buffers far below their maximum, rising `rx_missed`/`rx_no_buffer`/`fifo` errors and drops, offloads (GRO/TSO/LRO) inconsistent between bond members, outdated driver/firmware versions compared with a fleet baseline, IRQ affinity all on one CPU; Nagios output and JSON for fleet comparison. Complements `bond-check` and `link-health`. | S |
+| `igp-audit` | Python | P2 | OSPF and IS-IS consistency across a network from saved configurations (reusing `netcfg-diff`'s parsers) and `lldp-mapper`'s links: hello/dead and LSP timers, network type, interface MTU (the OSPF ExStart/Exchange stall), area/level and area type mismatches between the two ends of each link, authentication missing or different, `passive-interface` missing on user/access VLAN interfaces, duplicate router IDs, reference bandwidth not uniform; per-link report, JSON and Nagios output. Offline, read-only. | M |
+| `ha-pair-diff` | Python | P2 | Configuration drift between members of a high-availability pair (FortiGate/ASA/Junos SRX clusters exported per node, VRRP/HSRP router pairs, keepalived, Kea HA peers): built on `netcfg-diff`, with a per-platform model of what must be identical (ACLs, NAT, routes, objects, DHCP options) and what must differ (priority, router ID, management address, HA role), so only meaningful drift is reported; text/JSON and Nagios exit codes for nightly checks. | M |
+| `radius-check` | Go | P3 | Health check of RADIUS servers (FreeRADIUS, NPS, ISE, ClearPass) without a test account: RFC 5997 Status-Server with Message-Authenticator against each server of a list, response time, servers that ignore Status-Server, shared secret read from a file or environment (never on the command line), failover order sanity; optional Access-Request with a dedicated monitoring account; Nagios and Prometheus textfile output. | S |
 
 
 ## Done
@@ -75,6 +77,7 @@ All P2 items of the initial backlog are done.
 | 8 | [`syslog-triage`](tools/syslog-triage/) | Go | 0.1.0 | 2026-11-13 |
 | 9 | [`cert-inventory`](tools/cert-inventory/) | PowerShell | 0.1.0 | 2026-11-18 |
 | 10 | [`ntp-skew`](tools/ntp-skew/) | Go | 0.1.0 | 2026-11-20 |
+| 11 | [`rogue-dhcp`](tools/rogue-dhcp/) | Python | 0.1.0 | 2026-11-25 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -144,6 +147,15 @@ unreachable, rate-limiting (kiss-o'-death) and unsynchronised servers,
 stale or undisciplined references, inconsistent timestamps, sync loops,
 no upstream diversity, leap disagreement; servers from chrony/ntpd/
 timesyncd configurations and w32time peer lists; text, JSON, Prometheus.
+
+`rogue-dhcp` — rogue DHCP server detection: passive AF_PACKET capture
+with a kernel BPF filter, optional lease-free DHCPDISCOVER (broadcast flag)
+and DHCPv6 SOLICIT probe, offline pcap/pcapng; allow-list of server
+identifiers, DUIDs, addresses and MACs (strict for both families); rogue and
+spoofed servers, several servers without allow-list, inconsistent settings
+between failover peers, router outside the offered subnet, wide classless
+static routes (TunnelVision), WPAD, silent authorised peers; `--follow`
+events, syslog, JSON, Nagios exit codes.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.
