@@ -118,6 +118,17 @@
       ],
       "result": "success",
       "notes": "rogue-dhcp 0.1.0 built with the Python standard library only: ruff check/format and 127 pytest tests pass on Python 3.13 and 3.9 (frames built byte by byte with independently verified checksums, kernel BPF filter run through a classic-BPF interpreter, CLI driven by a fake capture socket and clock). lab/dhcp-lab.sh: 11 scenarios pass against real dnsmasq 2.91 servers in network namespaces (AF_PACKET + BPF in the real kernel, probe, passive capture, --write read back by tcpdump); the sandbox kernel has no IPv6, so DHCPv6 is covered by unit tests only (the lab runs those scenarios where IPv6 exists). Design decisions: passive by default, probe opt-in; an allow-list makes the policy strict for both families (a DHCPv6 server on an IPv4-only allow-list is rogue); spoofing is only reported when the identity is explicitly allowed and the MAC is not; DHCPv6 relaying is not inferred from the link. pmtud-probe maintenance (0.1.1): time-budget finding and confirmed_size on early stop, no new targets after SIGINT, duplicate targets, --expect-mtu > --max rejected; gofmt/vet/test -race pass and the 14-scenario netns lab passes. sysnet-presence 0.1.4: rogue-dhcp description (required by its every-tool test); 45 pytest tests pass. Next run: new tool disk-forecast (P3 #12, Bash) + maintenance of lldp-mapper (oldest, 2026-10-28, tie with nftlint; never maintained)."
+    },
+    {
+      "date": "2026-11-27",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "disk-forecast",
+        "lldp-mapper",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "disk-forecast 0.1.0 built in pure Bash + POSIX awk: shellcheck clean and 37 bats tests pass with mawk 1.3.4, gawk and busybox awk; 250k-line history (25 filesystems, 35 days at 5 min) checked in 1.6s; real GNU df collect verified in the sandbox. lldp-mapper maintenance (0.1.1): per-device isolation of unexpected errors, non-UTF-8 targets file, --save-walks file name collisions, negative --device-timeout; a 6000-iteration fuzz of build_device/topology/renderers on mutated walks found no crash; ruff and 112 pytest tests pass on Python 3.13. sysnet-presence 0.1.5: disk-forecast description and shells as interpreters; 49 tests pass. Next run: new tool bgp-sanity (P3 #13, last item of the initial backlog) + maintenance of nftlint (oldest, 2026-10-28)."
     }
   ],
   "tools": {
@@ -147,9 +158,9 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "created": "2026-10-21",
-      "last_maintenance": "2026-11-25",
+      "last_maintenance": "2026-11-27",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -160,9 +171,9 @@
     },
     "lldp-mapper": {
       "language": "Python",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "created": "2026-10-28",
-      "last_maintenance": "2026-10-28"
+      "last_maintenance": "2026-11-27"
     },
     "subnet-planner": {
       "language": "Go",
@@ -193,6 +204,12 @@
       "version": "0.1.0",
       "created": "2026-11-25",
       "last_maintenance": "2026-11-25"
+    },
+    "disk-forecast": {
+      "language": "Bash",
+      "version": "0.1.0",
+      "created": "2026-11-27",
+      "last_maintenance": "2026-11-27"
     }
   }
 }

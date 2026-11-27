@@ -29,13 +29,14 @@ Every tool in this repository follows the same rules:
 | [nftlint](tools/nftlint/) | Python | nftables / iptables-save static analysis: shadowed, redundant and unreachable rules, any-any accepts, permissive policies, missing IPv6 filtering; correlates `ss` listening sockets with the input path to show what is really reachable and from which sources. | Beta (v0.1.1) |
 | [netcfg-diff](tools/netcfg-diff/) | Python | Semantic diff of Cisco IOS/IOS-XE/NX-OS/IOS-XR/EOS, Junos (brace or set) and FortiOS configurations: hierarchical, order-aware (ACLs, firewall policies, policy chains), modifications instead of remove+add, secrets masked; text/JSON/summary and Junos set/delete/insert output, directory mode for backup trees. | Beta (v0.1.1) |
 | [pmtud-probe](tools/pmtud-probe/) | Go | Path MTU discovery for IPv4/IPv6 without privileges: PMTUD black-hole detection (silent drops vs ICMP fragmentation-needed / packet-too-big), broken ICMP, TCP MSS clamping check; text/JSON output, Nagios exit codes. | Beta (v0.1.1) |
-| [lldp-mapper](tools/lldp-mapper/) | Python | Layer-2 topology discovery over SNMP (LLDP-MIB, CISCO-CDP-MIB) into text, JSON, Mermaid or Graphviz; flags duplex, speed, auto-negotiation and native VLAN mismatches, one-way adjacencies and miscabled ports; scoped crawling, SNMPv1/v2c built in, SNMPv3 via net-snmp. | Beta (v0.1.0) |
+| [lldp-mapper](tools/lldp-mapper/) | Python | Layer-2 topology discovery over SNMP (LLDP-MIB, CISCO-CDP-MIB) into text, JSON, Mermaid or Graphviz; flags duplex, speed, auto-negotiation and native VLAN mismatches, one-way adjacencies and miscabled ports; scoped crawling, SNMPv1/v2c built in, SNMPv3 via net-snmp. | Beta (v0.1.1) |
 | [subnet-planner](tools/subnet-planner/) | Go | IPv4/IPv6 VLSM planning around the space already used in a NetBox/CSV export (NetBox-importable output), IPAM conflict checks (duplicate/nested prefixes, duplicate/orphan addresses, mask mismatches per VRF), exact or bounded route aggregation with Cisco/Junos prefix-lists, free space, subnet calculator. | Beta (v0.1.0) |
 | [syslog-triage](tools/syslog-triage/) | Go | Syslog/journald triage: clusters messages into templates (Drain) with address/number masking, detects per-pattern and overall volume spikes on a robust baseline, reports never-seen patterns against a persistent model; RFC 3164/3339/5424, Cisco %FAC-SEV-MNEMONIC, `journalctl -o json`, gzip; Nagios exit codes, JSON. | Beta (v0.1.0) |
 | [cert-inventory](tools/cert-inventory/) | PowerShell | Windows certificate store inventory over WinRM: expiry with renewal awareness (renewed but not rebound, expired but still bound), broken HTTP.sys/RDP/WinRM bindings, exportable private keys (TPM/smart card aware), weak keys/signatures, missing SAN, ADCS templates, keys shared across hosts; text/JSON/CSV, offline analysis on any OS. | Beta (v0.1.0) |
 | [ntp-skew](tools/ntp-skew/) | Go | NTP source comparison: offset, delay, jitter and root distance per server, falseticker detection with the NTP intersection algorithm, local clock offset against the consensus, unsynchronised/rate-limiting servers, stale references, sync loops, no upstream diversity, leap disagreement; reads chrony/ntpd/timesyncd/w32time configs; text/JSON/Prometheus, Nagios exit codes. | Beta (v0.1.0) |
 | [rogue-dhcp](tools/rogue-dhcp/) | Python | Rogue DHCPv4/DHCPv6 server detection: passive capture (kernel BPF filter), optional lease-free DISCOVER/SOLICIT probe or offline pcap/pcapng; allow-list of server IDs, DUIDs and MACs; spoofed server identifiers, inconsistent failover options, TunnelVision-style classless routes, WPAD; `--follow` events, syslog, JSON, Nagios exit codes. | Beta (v0.1.0) |
-| [sysnet-presence](tools/discord-presence/) | Python | Optional Discord Rich Presence for the toolbox: `sysnet-presence -- <tool> ...` shows the running tool with the toolbox logo on your Discord profile (local IPC only, arguments never shown). | Beta (v0.1.4) |
+| [disk-forecast](tools/disk-forecast/) | Bash | Filesystem saturation forecast: `df` history from cron, least-squares growth per filesystem and days until full (space and inodes), restarts after cleanups and resizes, ignores irregular fits; Nagios plugin output with perfdata, text, JSON and Prometheus textfile; pure Bash + awk. | Beta (v0.1.0) |
+| [sysnet-presence](tools/discord-presence/) | Python | Optional Discord Rich Presence for the toolbox: `sysnet-presence -- <tool> ...` shows the running tool with the toolbox logo on your Discord profile (local IPC only, arguments never shown). | Beta (v0.1.5) |
 
 Planned tools and their priority are tracked in [ROADMAP.md](ROADMAP.md).
 
@@ -87,6 +88,11 @@ SNMP_COMMUNITY=... lldp-mapper --crawl --scope 10.10.0.0/16 core1 --graph topolo
 
 pipx install "git+https://github.com/Hug0devSYS/sysnet-toolbox.git#subdirectory=tools/rogue-dhcp"
 sudo rogue-dhcp -i eth0 --probe --allow 10.0.0.10 --allow 10.0.0.11
+
+# Bash tools (single file)
+install -m 0755 tools/disk-forecast/disk-forecast.sh /usr/local/bin/disk-forecast
+echo '*/15 * * * * /usr/local/bin/disk-forecast collect --local --quiet' | crontab -
+disk-forecast check --nagios --warn 30d --crit 7d
 
 # PowerShell tools (run from a checkout)
 ./tools/cert-inventory/cert-inventory.ps1 -ComputerListPath servers.txt -CsvPath certs.csv

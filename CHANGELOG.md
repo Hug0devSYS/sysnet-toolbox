@@ -7,6 +7,48 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-11-27
+
+### Added
+
+- **disk-forecast 0.1.0** (Bash + POSIX awk, no dependency): filesystem
+  saturation forecast.
+  - `collect` appends one `df` sample per filesystem to a tab-separated
+    history (GNU `df --output` with types and inodes, POSIX `df -Pk`
+    fallback); pseudo filesystems skipped, `df` run under a timeout,
+    `--local` for hung network mounts, `flock`-serialised writers, retention
+    with `--keep`; refuses to write to a file that is not a history.
+  - `check` fits used space and used inodes by least squares over
+    `--window` and reports days until `--target-pct`; the regression
+    restarts after a cleanup (`--reset-drop`) or a resize, fits below
+    `--min-r2` and short histories do not alert, unmounted filesystems are
+    forgotten, a stale history is UNKNOWN (`--max-age`).
+  - Thresholds on time to full (`--warn`/`--crit`) and usage percentage
+    (space and inodes); text, JSON, Nagios output with perfdata, atomic
+    Prometheus textfile; `run` collects and checks in one call.
+  - 37 bats tests on synthetic histories and saved `df` outputs, passing
+    with mawk, gawk and busybox awk.
+
+### Fixed
+
+- **lldp-mapper 0.1.1**: an unexpected error while polling or decoding one
+  device (for example a launcher or parser failure) aborted the whole run
+  with a traceback; the device is now reported as `poll-failed` with
+  `internal error: ...` and the other devices are still polled.
+- **lldp-mapper 0.1.1**: a targets file that is not UTF-8 text produced a
+  traceback instead of a usage error.
+- **lldp-mapper 0.1.1**: `--save-walks` silently overwrote a walk when two
+  targets sanitised to the same file name (`fe80::1%eth0` and
+  `fe80::1_eth0`); later files now get a `-2`, `-3`... suffix.
+
+### Changed
+
+- **lldp-mapper 0.1.1**: negative `--device-timeout` values are rejected.
+- **sysnet-presence 0.1.5**: description for `disk-forecast`; shells
+  (`bash`, `sh`, `dash`, `zsh`) are treated like interpreters, so
+  `bash disk-forecast.sh run` shows `disk-forecast` and other script names
+  stay private.
+
 ## 2026-11-25
 
 ### Added

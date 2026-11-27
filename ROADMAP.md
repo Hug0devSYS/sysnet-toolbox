@@ -20,7 +20,6 @@ All P2 items of the initial backlog are done.
 
 | # | Tool | Language | Problem solved | Effort |
 |---|------|----------|----------------|--------|
-| 12 | `disk-forecast` | Bash | Forecast filesystem saturation by regression over `df` history; cron/Nagios output. | S |
 | 13 | `bgp-sanity` | Python | RPKI/ROA validity, IRR consistency and global visibility of announced prefixes via RIPEstat. | M |
 
 ### New ideas (after the initial backlog)
@@ -61,6 +60,9 @@ All P2 items of the initial backlog are done.
 | `ha-pair-diff` | Python | P2 | Configuration drift between members of a high-availability pair (FortiGate/ASA/Junos SRX clusters exported per node, VRRP/HSRP router pairs, keepalived, Kea HA peers): built on `netcfg-diff`, with a per-platform model of what must be identical (ACLs, NAT, routes, objects, DHCP options) and what must differ (priority, router ID, management address, HA role), so only meaningful drift is reported; text/JSON and Nagios exit codes for nightly checks. | M |
 | `radius-check` | Go | P3 | Health check of RADIUS servers (FreeRADIUS, NPS, ISE, ClearPass) without a test account: RFC 5997 Status-Server with Message-Authenticator against each server of a list, response time, servers that ignore Status-Server, shared secret read from a file or environment (never on the command line), failover order sanity; optional Access-Request with a dedicated monitoring account; Nagios and Prometheus textfile output. | S |
 
+| `growth-finder` | Bash | P2 | The follow-up question to a `disk-forecast` alert: *which directory is growing?* Takes periodic, size-bounded `du` snapshots of a filesystem (one filesystem only, `-x`, depth-limited, `ionice`/`nice`, time budget) and reports the directories and file patterns with the largest growth between snapshots or over a window, deleted-but-open files still holding space (`/proc/*/fd`), and the top growers per owner; text/JSON, can be triggered by `disk-forecast` thresholds. | S |
+| `logrotate-audit` | Python | P3 | Audit log rotation on Linux hosts: parses `/etc/logrotate.conf` and `logrotate.d` (includes, globs, `su`, `create` modes) and journald limits, then lists log files under `/var/log` and application paths that no rule covers, rules whose glob matches nothing, files larger than their `size`/`maxsize`, rotations that failed or never ran (state file vs schedule), `copytruncate` on files written by daemons that reopen, and world-readable rotated logs; read-only, Nagios and JSON output. | S |
+| `netos-advisories` | Python | P2 | Match the OS versions of network devices against vendor security advisories: versions from `lldp-mapper` walks (sysDescr), `netcfg-diff` backups or a CSV inventory; advisories from the Cisco PSIRT openVuln API, Juniper and Fortinet PSIRT feeds and the CISA KEV catalogue (cached, API keys from the environment); reports affected devices per advisory with CVSS, KEV status and the first fixed release, plus end-of-support versions; JSON/CSV for the vulnerability-management backlog. | M |
 
 ## Done
 
@@ -78,6 +80,7 @@ All P2 items of the initial backlog are done.
 | 9 | [`cert-inventory`](tools/cert-inventory/) | PowerShell | 0.1.0 | 2026-11-18 |
 | 10 | [`ntp-skew`](tools/ntp-skew/) | Go | 0.1.0 | 2026-11-20 |
 | 11 | [`rogue-dhcp`](tools/rogue-dhcp/) | Python | 0.1.0 | 2026-11-25 |
+| 12 | [`disk-forecast`](tools/disk-forecast/) | Bash | 0.1.0 | 2026-11-27 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -156,6 +159,13 @@ spoofed servers, several servers without allow-list, inconsistent settings
 between failover peers, router outside the offered subnet, wide classless
 static routes (TunnelVision), WPAD, silent authorised peers; `--follow`
 events, syslog, JSON, Nagios exit codes.
+
+`disk-forecast` — filesystem saturation forecast from a `df` history kept by
+cron or a systemd timer: least-squares growth over a window, days until full
+for space and inodes, regression restarted after cleanups and resizes, fits
+with a low R² ignored, unmounted filesystems forgotten, stale collector
+reported; Nagios output with perfdata, text, JSON, Prometheus textfile; pure
+Bash + any POSIX awk.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.
