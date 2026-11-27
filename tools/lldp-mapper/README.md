@@ -13,7 +13,7 @@ LLDP/CDP make visible:
 | `one-way-adjacency` | warning | A sees B on a port but B, which was polled and runs the protocol, sees nobody there: LLDP/CDP transmit or receive disabled on one side, or a unidirectional link. |
 | `neighbor-mismatch` | warning | A sees B on B's port P, but B sees a third device on P: patching error, intermediate device, stale entry. |
 | `shared-port` | info | Several neighbours behind one port: unmanaged switch, hub, IP phone with a PC behind it, hypervisor. |
-| `poll-failed` | unknown | The device did not answer (agent down, ACL, wrong credentials or version). |
+| `poll-failed` | unknown | The device did not answer (agent down, ACL, wrong credentials or version), or its answer could not be processed (`internal error: ...`; the other devices are still polled). |
 | `partial-data` / `no-discovery-data` / `duplicate-device` | info | Some tables timed out; neither LLDP nor CDP data; the same box reached through two addresses. |
 
 The result is printed as a text report, **JSON**, a **Mermaid** graph (renders
@@ -86,12 +86,12 @@ Credentials are **never** taken from the command line (they would show up in
 | `--backend {auto,native,net-snmp}` | `auto` | built-in client for v1/v2c, net-snmp for v3 |
 | `--timeout` / `--retries` | 2 s / 2 | per request |
 | `--max-repetitions` | 25 | GetBulk size; halved automatically on `tooBig` |
-| `--device-timeout` | 120 s | budget for all walks of one device; a device that stops answering mid-poll keeps the tables already read |
+| `--device-timeout` | 120 s | budget for all walks of one device (0 = none); a device that stops answering mid-poll keeps the tables already read |
 | `--workers` | 8 | devices polled in parallel |
 | `--crawl --scope CIDR` | off | also poll neighbours via their advertised management address, **only inside `--scope`**, up to `--max-depth` (3) and `--max-devices` (256), only neighbours advertising `--crawl-caps` (`bridge,router`) |
 | `--format {text,json,mermaid,dot}` / `--json` | `text` | standard output |
 | `--graph FILE` | | also write `.mmd`/`.mermaid`, `.dot`/`.gv` or `.json`; repeatable |
-| `--save-walks DIR` | | save each device's raw walk (`DIR/<target>.walk`) |
+| `--save-walks DIR` | | save each device's raw walk (`DIR/<target>.walk`; characters outside `A-Za-z0-9._-` become `_`, and a `-2`, `-3`... suffix keeps two targets from sharing a file) |
 | `--from-walks PATH` | | offline analysis of saved walks or of `snmpbulkwalk -On` output |
 | `--min-severity`, `--ignore CODE` | | filter findings (also for the exit code) |
 | `-v`, `--progress` | | link facts with sources; per-device progress on stderr |

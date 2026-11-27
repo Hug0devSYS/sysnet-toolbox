@@ -144,6 +144,7 @@ def test_partial_failure_keeps_worst_status(capsys):
         (["--scope", "10.0.0.300/24", "--crawl", "h"], "--scope"),
         (["--crawl-caps", "bridge,toaster", "h"], "unknown capability"),
         (["--timeout", "0", "h"], "--timeout"),
+        (["--device-timeout", "-5", "h"], "--device-timeout"),
         (["h;rm"], "invalid target"),
         (["--from-walks", "/nonexistent"], "no such file"),
     ],
@@ -191,3 +192,38 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0 and "lldp-mapper" in capsys.readouterr().out
+
+
+def test_unexpected_error_on_one_device_does_not_abort_the_run(capsys):
+    inner = lab_opener([])
+
+    def opener(target, deadline):
+        if target == "10.0.0.2":
+            raise RuntimeError("agent sent something the parser did not expect")
+        return inner(target, deadline)
+
+    code, out, err = run(capsys, ["10.0.0.1", "10.0.0.2", "--json"], opener=opener)
+    doc = json.loads(out)
+    failed = [f for f in doc["findings"] if f["code"] == "poll-failed"]
+    assert len(failed) == 1 and "internal error: RuntimeError" in json.dumps(failed[0])
+    assert any(d["ok"] for d in doc["devices"]) and "Traceback" not in err
+
+
+def test_targets_file_not_utf8(capsys, tmp_path):
+    bad = tmp_path / "targets.txt"
+    bad.write_bytes(b"core1\nsw\xff2\n")
+    code, _, err = run(capsys, ["-f", str(bad)], opener=lab_opener([]))
+    assert code == 3 and "not UTF-8" in err
+
+
+def test_save_walks_never_overwrites_between_targets(capsys, tmp_path):
+    from lldp_mapper.cli import walk_filenames
+
+    names = walk_filenames(["fe80::1%eth0", "fe80::1_eth0", "FE80__1_ETH0", "..hidden"])
+    assert len(set(n.lower() for n in names.values())) == 4
+    assert names["fe80::1%eth0"] == "fe80__1_eth0.walk" and names["fe80::1_eth0"] == "fe80__1_eth0-2.walk"
+    assert names["..hidden"] == "hidden.walk"
+
+    out_dir = tmp_path / "walks"
+    code, _, _ = run(capsys, ["10.0.0.1", "10.0.0.2", "--save-walks", str(out_dir)], opener=lab_opener([]))
+    assert sorted(os.listdir(out_dir)) == ["10.0.0.1.walk", "10.0.0.2.walk"]

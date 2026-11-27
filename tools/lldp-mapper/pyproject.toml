@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lldp-mapper"
-version = "0.1.0"
+version = "0.1.1"
 description = "LLDP/CDP topology discovery over SNMP with duplex, speed, auto-negotiation and native VLAN mismatch detection."
 readme = "README.md"
 license = { text = "MIT" }

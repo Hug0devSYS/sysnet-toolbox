@@ -97,12 +97,18 @@ def discover(
 
     def one(target: str) -> Tuple[Device, Dict[str, Varbinds]]:
         deadline = time.monotonic() + device_timeout if device_timeout else None
-        walk, close, requests = open_walker(target, deadline)
+        t0 = time.monotonic()
         try:
-            dev, data = poll(target, walk)
-        finally:
-            close()
-        dev.requests = requests()
+            walk, close, requests = open_walker(target, deadline)
+            try:
+                dev, data = poll(target, walk)
+            finally:
+                close()
+            dev.requests = requests()
+        except Exception as exc:  # one bad device must not abort the whole run
+            dev = Device(target=target, error=f"internal error: {type(exc).__name__}: {exc}")
+            dev.duration_s = time.monotonic() - t0
+            data = {}
         return dev, data
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:

@@ -188,6 +188,8 @@ def read_targets(args: argparse.Namespace) -> List[str]:
                         targets.extend(line.split())
         except OSError as exc:
             raise UsageError(f"{path}: {exc.strerror or exc}") from exc
+        except UnicodeDecodeError as exc:
+            raise UsageError(f"{path}: not UTF-8 text ({exc.reason} at byte {exc.start})") from exc
     for t in targets:
         if not re.match(r"^[A-Za-z0-9._:%-]+$", t):
             raise UsageError(f"invalid target {t!r}")
@@ -272,6 +274,21 @@ def safe_filename(target: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", target).lstrip(".") or "device"
 
 
+def walk_filenames(targets: Sequence[str]) -> Dict[str, str]:
+    """One distinct file name per target, even when sanitising maps two targets to the same name."""
+    names: Dict[str, str] = {}
+    used: set = set()
+    for target in targets:
+        base = safe_filename(target)
+        name, n = base, 1
+        while name.lower() in used:  # case-insensitive filesystems too
+            n += 1
+            name = f"{base}-{n}"
+        used.add(name.lower())
+        names[target] = name + ".walk"
+    return names
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -336,6 +353,7 @@ def main(argv: Optional[Sequence[str]] = None, opener: Optional[Opener] = None) 
             ("--retries", args.retries, 0),
             ("--max-depth", args.max_depth, 0),
             ("--max-devices", args.max_devices, 1),
+            ("--device-timeout", args.device_timeout, 0),
         ):
             if val < low:
                 raise UsageError(f"{name} must be >= {low}")
@@ -397,11 +415,10 @@ def main(argv: Optional[Sequence[str]] = None, opener: Optional[Opener] = None) 
     if args.save_walks:
         try:
             os.makedirs(args.save_walks, exist_ok=True)
-            for target, data in raw.items():
-                if not data:
-                    continue
-                vbs = [vb for key, _root in WALKS for vb in data.get(key, [])]
-                with open(os.path.join(args.save_walks, safe_filename(target) + ".walk"), "w", encoding="utf-8") as fh:
+            saved = [target for target, data in raw.items() if data]
+            for target, filename in walk_filenames(saved).items():
+                vbs = [vb for key, _root in WALKS for vb in raw[target].get(key, [])]
+                with open(os.path.join(args.save_walks, filename), "w", encoding="utf-8") as fh:
                     fh.write(dump_walk(vbs))
         except OSError as exc:
             warn(f"--save-walks: {exc}")
