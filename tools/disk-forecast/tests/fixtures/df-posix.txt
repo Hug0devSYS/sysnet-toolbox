@@ -1,0 +1,4 @@
+Filesystem     1024-blocks     Used Available Capacity Mounted on
+/dev/sda1         264212084 12706352  31382288      29% /
+tmpfs               8216208        4   8216204       1% /dev/shm
+/dev/sdb1          20961280  5242880  15718400      26% /var

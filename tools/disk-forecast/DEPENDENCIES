@@ -1,0 +1,17 @@
+# disk-forecast dependencies (Bash tool: nothing to install with a package manager
+# beyond the base system).
+#
+# Runtime (required)
+bash >= 4.0
+df          # GNU coreutils for filesystem types and inodes; POSIX `df -Pk` otherwise
+awk         # any POSIX awk: mawk, gawk or busybox awk
+sort mktemp head wc date dirname   # coreutils / busybox
+#
+# Runtime (optional)
+timeout     # coreutils: kills a df stuck on a hung network mount
+flock       # util-linux: serialises concurrent collectors
+#
+# Development
+shellcheck >= 0.8
+bats >= 1.5
+python3     # tests only: parses the JSON output
