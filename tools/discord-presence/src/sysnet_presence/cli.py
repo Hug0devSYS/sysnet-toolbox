@@ -33,6 +33,7 @@ TOOLS = {
     "cert-inventory": "Certificate store audit",
     "ntp-skew": "NTP source consistency check",
     "rogue-dhcp": "Rogue DHCP server watch",
+    "disk-forecast": "Disk saturation forecast",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
@@ -48,7 +49,10 @@ WRAPPERS = {
     "time": {"-f", "-o"},
     "nohup": set(),
 }
-INTERPRETERS = {"python", "python3", "pypy3", "uv", "uvx", "pipx", "go", "pwsh", "powershell"}
+INTERPRETERS = {
+    *("python", "python3", "pypy3", "uv", "uvx", "pipx", "go", "pwsh", "powershell"),
+    *("bash", "sh", "dash", "zsh"),
+}
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
 DESCRIPTION = """\
