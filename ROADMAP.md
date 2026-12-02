@@ -18,9 +18,9 @@ All P2 items of the initial backlog are done.
 
 ### P3
 
-| # | Tool | Language | Problem solved | Effort |
-|---|------|----------|----------------|--------|
-| 13 | `bgp-sanity` | Python | RPKI/ROA validity, IRR consistency and global visibility of announced prefixes via RIPEstat. | M |
+All P3 items of the initial backlog are done: the initial backlog is complete.
+New ideas below are now built in priority order (P1, then P2, then P3; ties
+in table order).
 
 ### New ideas (after the initial backlog)
 
@@ -59,10 +59,12 @@ All P2 items of the initial backlog are done.
 | `igp-audit` | Python | P2 | OSPF and IS-IS consistency across a network from saved configurations (reusing `netcfg-diff`'s parsers) and `lldp-mapper`'s links: hello/dead and LSP timers, network type, interface MTU (the OSPF ExStart/Exchange stall), area/level and area type mismatches between the two ends of each link, authentication missing or different, `passive-interface` missing on user/access VLAN interfaces, duplicate router IDs, reference bandwidth not uniform; per-link report, JSON and Nagios output. Offline, read-only. | M |
 | `ha-pair-diff` | Python | P2 | Configuration drift between members of a high-availability pair (FortiGate/ASA/Junos SRX clusters exported per node, VRRP/HSRP router pairs, keepalived, Kea HA peers): built on `netcfg-diff`, with a per-platform model of what must be identical (ACLs, NAT, routes, objects, DHCP options) and what must differ (priority, router ID, management address, HA role), so only meaningful drift is reported; text/JSON and Nagios exit codes for nightly checks. | M |
 | `radius-check` | Go | P3 | Health check of RADIUS servers (FreeRADIUS, NPS, ISE, ClearPass) without a test account: RFC 5997 Status-Server with Message-Authenticator against each server of a list, response time, servers that ignore Status-Server, shared secret read from a file or environment (never on the command line), failover order sanity; optional Access-Request with a dedicated monitoring account; Nagios and Prometheus textfile output. | S |
-
 | `growth-finder` | Bash | P2 | The follow-up question to a `disk-forecast` alert: *which directory is growing?* Takes periodic, size-bounded `du` snapshots of a filesystem (one filesystem only, `-x`, depth-limited, `ionice`/`nice`, time budget) and reports the directories and file patterns with the largest growth between snapshots or over a window, deleted-but-open files still holding space (`/proc/*/fd`), and the top growers per owner; text/JSON, can be triggered by `disk-forecast` thresholds. | S |
 | `logrotate-audit` | Python | P3 | Audit log rotation on Linux hosts: parses `/etc/logrotate.conf` and `logrotate.d` (includes, globs, `su`, `create` modes) and journald limits, then lists log files under `/var/log` and application paths that no rule covers, rules whose glob matches nothing, files larger than their `size`/`maxsize`, rotations that failed or never ran (state file vs schedule), `copytruncate` on files written by daemons that reopen, and world-readable rotated logs; read-only, Nagios and JSON output. | S |
 | `netos-advisories` | Python | P2 | Match the OS versions of network devices against vendor security advisories: versions from `lldp-mapper` walks (sysDescr), `netcfg-diff` backups or a CSV inventory; advisories from the Cisco PSIRT openVuln API, Juniper and Fortinet PSIRT feeds and the CISA KEV catalogue (cached, API keys from the environment); reports affected devices per advisory with CVSS, KEV status and the first fixed release, plus end-of-support versions; JSON/CSV for the vulnerability-management backlog. | M |
+| `bgp-policy-audit` | Python | P2 | Offline audit of eBGP session policy against MANRS / BCP 194 from saved router configurations (FRR, BIRD 2, IOS/IOS-XR, Junos, EOS; reusing `netcfg-diff`'s parsers): sessions without max-prefix limits or inbound prefix filters, ROV not enforced (RPKI-invalid not rejected), bogon/too-specific/default-route acceptance, no GTSM/TTL security or TCP-MD5/TCP-AO, customer sessions without as-path filters, transit-to-peer leaks (RFC 9234 roles / OTC missing), communities not scrubbed at the edge; per-session report, JSON and Nagios. Complements `bgp-sanity`, which sees the outcome on the Internet, with the configuration that causes it. | M |
+| `peeringdb-check` | Python | P3 | Consistency between an AS's PeeringDB record and reality: IX LAN addresses and facilities listed vs configured BGP neighbours and interfaces (from saved configs), advertised max-prefix values vs the number of prefixes actually announced (RIPEstat, reusing `bgp-sanity`'s client) so peers do not tear sessions down, IRR as-set present and resolvable (no loop, not empty, not expanding to thousands of ASes), stale contacts and NOC role missing; read-only PeeringDB API (API key from the environment, optional). | S |
+| `timer-audit` | Bash | P3 | Scheduled-job health on Linux hosts without dependencies: systemd timers whose last run failed or never ran (`systemctl list-timers`, `ExecMainStatus`), missed persistent runs, cron entries in `/etc/cron*` and user crontabs with invalid syntax, non-existent or non-executable commands, jobs running as root from world-writable paths, overlapping runs without `flock`, cron output sent to a local mailbox nobody reads; Nagios and JSON output. | S |
 
 ## Done
 
@@ -81,6 +83,7 @@ All P2 items of the initial backlog are done.
 | 10 | [`ntp-skew`](tools/ntp-skew/) | Go | 0.1.0 | 2026-11-20 |
 | 11 | [`rogue-dhcp`](tools/rogue-dhcp/) | Python | 0.1.0 | 2026-11-25 |
 | 12 | [`disk-forecast`](tools/disk-forecast/) | Bash | 0.1.0 | 2026-11-27 |
+| 13 | [`bgp-sanity`](tools/bgp-sanity/) | Python | 0.1.0 | 2026-12-02 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -166,6 +169,15 @@ for space and inodes, regression restarted after cleanups and resizes, fits
 with a low R² ignored, unmounted filesystems forgotten, stale collector
 reported; Nagios output with perfdata, text, JSON, Prometheus textfile; pure
 Bash + any POSIX awk.
+
+`bgp-sanity` — health of announced prefixes in the global routing table
+(RIPEstat): RFC 6811 route origin validation against RIPEstat's validator or
+a local rpki-client/Routinator VRP export, loose ROA maxLength (RFC 9319),
+visibility among RIS peers, unexpected origins and foreign more-specifics
+(hijack/leak), RPKI-invalid own more-specifics, IRR route objects (missing,
+non-authoritative only, stale origins), bogon space and private ASNs;
+intent file or discovery of everything an AS announces; record/replay of
+raw answers; text, JSON, Nagios.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

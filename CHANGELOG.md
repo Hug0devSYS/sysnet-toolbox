@@ -7,6 +7,62 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-02
+
+### Added
+
+- **bgp-sanity 0.1.0** (Python, standard library only): health of the BGP
+  prefixes an operator announces, from the RIPEstat Data API.
+  - RPKI route origin validation per intended origin (RFC 6811:
+    `invalid_asn`, including AS0 ROAs, `invalid_length`, not found) from
+    RIPEstat's validator or a local VRP export (`--vrps`: rpki-client /
+    Routinator JSON, CSV); ROA maxLength that would make a forged-origin
+    sub-prefix hijack valid (RFC 9319).
+  - Visibility among RIS peers with warning/critical thresholds, prefixes not
+    announced (`optional` prefixes reported as info), unexpected origins and
+    more-specifics from foreign origins with their RPKI state, RPKI-invalid
+    own more-specifics, unplanned more-specifics.
+  - IRR `route`/`route6` objects: missing (also for announced
+    more-specifics), only in non-authoritative databases, stale objects for
+    other origins.
+  - Bogon prefixes, private/reserved origin ASNs, prefixes longer than /24 or
+    /48.
+  - Intent file or command-line `PREFIX=ASN` specs; `--asn` alone checks
+    every prefix the AS announces, `--discover` reports announcements
+    missing from the intent; `--allow-origin` for scrubbing providers and
+    customers.
+  - Memoised, thread-safe client with timeouts and exponential-backoff
+    retries (timeouts, 5xx, 408, 429 only); `--record`/`--replay` of raw
+    answers for offline re-analysis.
+  - Text, JSON and Nagios output; exit codes 0/1/2/3 (critical wins over
+    unknown).
+  - 110 pytest tests against a simulated RIPEstat whose RPKI answers come
+    from an independent naive RFC 6811 implementation.
+
+### Fixed
+
+- **nftlint 0.1.2**: usage errors (unknown option, invalid value) exited with
+  argparse's status 2, which nftlint documents as "high findings" and
+  Nagios reads as CRITICAL; they now exit 3 (UNKNOWN).
+- **nftlint 0.1.2**: malformed objects in an `nft -j` document (hand-edited
+  or truncated files: `expr` not a list, a statement that is not an object,
+  a set whose family/table is not a string) crashed with a traceback and
+  exit status 1; they are now reported as parse errors (exit 3). A
+  30,000-iteration mutation fuzz of the nft JSON, iptables-save and `ss`
+  parsers and of the analysis found no further crash.
+- **nftlint 0.1.2**: any unexpected internal error or Ctrl-C now gives exit 3
+  with a one-line message instead of a traceback.
+- **nftlint 0.1.2**: stdin (`-`) given for two inputs (two rulesets, `-6 -`
+  with `--ss -`...) was read once and the second input silently empty; this
+  is now a usage error.
+
+### Changed
+
+- **nftlint 0.1.2**: `--timeout` must be in (0, 3600] seconds (negative,
+  zero, NaN and infinite values were accepted); `--ignore` rejects unknown
+  finding codes so that a typo cannot silently suppress nothing.
+- **sysnet-presence 0.1.6**: description for `bgp-sanity`.
+
 ## 2026-11-27
 
 ### Added

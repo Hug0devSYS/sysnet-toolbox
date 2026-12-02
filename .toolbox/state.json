@@ -129,6 +129,17 @@
       ],
       "result": "success",
       "notes": "disk-forecast 0.1.0 built in pure Bash + POSIX awk: shellcheck clean and 37 bats tests pass with mawk 1.3.4, gawk and busybox awk; 250k-line history (25 filesystems, 35 days at 5 min) checked in 1.6s; real GNU df collect verified in the sandbox. lldp-mapper maintenance (0.1.1): per-device isolation of unexpected errors, non-UTF-8 targets file, --save-walks file name collisions, negative --device-timeout; a 6000-iteration fuzz of build_device/topology/renderers on mutated walks found no crash; ruff and 112 pytest tests pass on Python 3.13. sysnet-presence 0.1.5: disk-forecast description and shells as interpreters; 49 tests pass. Next run: new tool bgp-sanity (P3 #13, last item of the initial backlog) + maintenance of nftlint (oldest, 2026-10-28)."
+    },
+    {
+      "date": "2026-12-02",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "bgp-sanity",
+        "nftlint",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "bgp-sanity 0.1.0 (P3 #13, last item of the initial backlog) built with the Python standard library only: ruff check/format and 110 pytest tests pass on Python 3.13 against a simulated RIPEstat (RPKI oracle = independent naive RFC 6811 implementation); packaging and entry point verified in a venv. stat.ripe.net is not reachable from the sandbox (egress proxy 403), so response formats follow the RIPEstat documentation and parsing tolerates integer or 'AS' origins; --record captures real answers if a field differs. Design decisions: critical wins over unknown; loose maxLength reported only when some allowed more-specific is not announced; IRR checked on exact-match routes plus announced own more-specifics; discovery treats prefixes unseen for 12 h as withdrawn; --max-prefixes 200 by default (fair use). nftlint maintenance (0.1.2): usage errors exit 3 instead of 2, malformed nft JSON objects are parse errors (mutation fuzz, 30k iterations, no remaining crash), internal errors and Ctrl-C exit 3, stdin used twice rejected, --timeout and --ignore validated; ruff and 104 pytest tests pass. sysnet-presence 0.1.6: bgp-sanity description (required by its every-tool test); 49 tests pass. Initial backlog complete; next run: new tool from the new ideas (highest priority first, P2 mail-dns-audit) + maintenance of netcfg-diff (oldest, 2026-10-30, tie with subnet-planner)."
     }
   ],
   "tools": {
@@ -146,9 +157,9 @@
     },
     "nftlint": {
       "language": "Python",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "created": "2026-10-16",
-      "last_maintenance": "2026-10-28"
+      "last_maintenance": "2026-12-02"
     },
     "netcfg-diff": {
       "language": "Python",
@@ -158,9 +169,9 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "created": "2026-10-21",
-      "last_maintenance": "2026-11-27",
+      "last_maintenance": "2026-12-02",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -210,6 +221,12 @@
       "version": "0.1.0",
       "created": "2026-11-27",
       "last_maintenance": "2026-11-27"
+    },
+    "bgp-sanity": {
+      "language": "Python",
+      "version": "0.1.0",
+      "created": "2026-12-02",
+      "last_maintenance": "2026-12-02"
     }
   }
 }
