@@ -49,8 +49,30 @@ exit codes: 0 no finding >= medium, 1 medium finding(s), 2 high finding(s),
 """
 
 
+KNOWN_CODES = frozenset(f"NFT{n:03d}" for n in range(15))
+
+
 class InputError(Exception):
     pass
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse exits with 2 on usage errors, which Nagios reads as CRITICAL
+    (and nftlint documents as "high findings"): use 3 (UNKNOWN) instead."""
+
+    def error(self, message: str):  # type: ignore[override]
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_UNKNOWN, f"{self.prog}: error: {message}\n")
+
+
+def positive_timeout(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not (0 < value <= 3600):  # also rejects nan and inf
+        raise argparse.ArgumentTypeError(f"must be > 0 and <= 3600 seconds: {text!r}")
+    return value
 
 
 def default_runner(cmd: List[str], timeout: float) -> str:
@@ -141,7 +163,7 @@ def parse_ports(text: str) -> dict:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+    p = _Parser(
         prog="nftlint",
         description=DESCRIPTION,
         epilog=EPILOG,
@@ -177,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
         "ip6tables-save) and sockets (`ss -tulnpH`) when no file is given; read-only, "
         "needs root or CAP_NET_ADMIN for the ruleset",
     )
-    p.add_argument("--timeout", type=float, default=15.0, help="timeout for --live commands (s)")
+    p.add_argument("--timeout", type=positive_timeout, default=15.0, help="timeout for --live commands (s)")
     p.add_argument("--json", action="store_true", help="JSON output")
     p.add_argument(
         "--min-severity",
@@ -206,8 +228,9 @@ def build_parser() -> argparse.ArgumentParser:
 def collect(args: argparse.Namespace, runner: Runner) -> Tuple[Ruleset, Optional[list]]:
     rs = Ruleset()
     loaded = False
-    if args.ss == "-" and "-" in args.rulesets:
-        raise InputError("stdin can only be used for one input")
+    stdin_uses = args.rulesets.count("-") + args.ip6tables.count("-") + (args.ss == "-")
+    if stdin_uses > 1:
+        raise InputError("stdin ('-') can only be used for one input")
     for path in args.rulesets:
         rs.merge(load_ruleset(read_input(path), path, args.format))
         loaded = True
@@ -246,6 +269,9 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = default_runner) 
     parser = build_parser()
     args = parser.parse_args(argv)
     ignore = {c.strip().upper() for item in args.ignore for c in item.split(",") if c.strip()}
+    unknown = sorted(ignore - KNOWN_CODES)
+    if unknown:
+        parser.error(f"--ignore: unknown finding code(s): {', '.join(unknown)} (NFT000-NFT014)")
     sensitive = args.sensitive_ports if args.sensitive_ports is not None else DEFAULT_SENSITIVE_PORTS
     try:
         rs, listeners = collect(args, runner)
@@ -254,7 +280,12 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = default_runner) 
         if listeners is not None:
             exposures = analyse_exposure(rs, listeners)
             findings += exposure_findings(rs, exposures, listeners, sensitive)
-    except (InputError, ParseError, SsParseError) as exc:
+    except KeyboardInterrupt:
+        print("nftlint: interrupted", file=sys.stderr)
+        return EXIT_UNKNOWN
+    except Exception as exc:  # noqa: BLE001 - any failure must give UNKNOWN, never a traceback + 1
+        if not isinstance(exc, (InputError, ParseError, SsParseError)):
+            exc = InputError(f"internal error: {type(exc).__name__}: {exc} (please report this ruleset)")
         if args.json:
             print(json.dumps({"tool": "nftlint", "version": __version__, "error": str(exc), "exit_code": 3}))
         else:

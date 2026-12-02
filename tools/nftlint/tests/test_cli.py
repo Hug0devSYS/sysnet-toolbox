@@ -138,3 +138,87 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0 and __version__ in capsys.readouterr().out
+
+
+# -- 0.1.2 regressions ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--bogus"],
+        ["x.json", "--timeout", "-1"],
+        ["x.json", "--timeout", "nan"],
+        ["x.json", "--timeout", "0"],
+        ["x.json", "--min-severity", "critical"],
+        ["x.json", "--ignore", "NFT099"],
+        ["x.json", "--ignore", "NFT001,shadowed"],
+    ],
+)
+def test_usage_errors_exit_unknown_not_critical(argv, capsys):
+    # argparse's default exit status 2 would read as "high findings" / Nagios CRITICAL.
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    assert exc.value.code == 3
+    assert "error:" in capsys.readouterr().err
+
+
+def test_ignore_accepts_known_codes_case_insensitively(fixture_path, capsys):
+    code, out, _ = run([fixture_path("clean.json"), "--ignore", "nft000,NFT014"], capsys)
+    assert code == 0
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["-", "-"], ["-", "-6", "-"], ["-6", "-", "--ss", "-"]],
+)
+def test_stdin_used_once(argv, capsys, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    code, _, err = run(argv, capsys)
+    assert code == 3 and "only be used for one input" in err
+
+
+@pytest.mark.parametrize(
+    "objs",
+    [
+        [{"rule": {"family": "inet", "table": "t", "chain": "c", "expr": 5}}],
+        [{"rule": {"family": "inet", "table": "t", "chain": "c", "expr": [{"match": 3}]}}],
+    ],
+)
+def test_malformed_json_objects_are_parse_errors(objs, capsys, monkeypatch):
+    from conftest import nft_doc
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(nft_doc(*objs)))
+    code, out, err = run(["-", "--json"], capsys)
+    assert code == 3
+    doc = json.loads(out)
+    assert doc["exit_code"] == 3 and "Traceback" not in err
+
+
+def test_unexpected_internal_error_is_unknown(fixture_path, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr("nftlint.cli.run_static_checks", boom)
+    code, _, err = run([fixture_path("clean.json")], capsys)
+    assert code == 3 and "internal error: RuntimeError: bug" in err
+
+
+def test_interrupt_is_unknown(fixture_path, capsys):
+    def runner(cmd, timeout):
+        raise KeyboardInterrupt
+
+    code, _, err = run(["--live"], capsys, runner=runner)
+    assert code == 3 and "interrupted" in err
+
+
+def test_set_with_non_string_keys_does_not_crash(capsys, monkeypatch):
+    from conftest import chain, nft_doc
+
+    doc = nft_doc(
+        {"set": {"family": {"x": 1}, "table": ["t"], "name": "s"}},
+        chain("input", hook="input", policy="drop"),
+    )
+    monkeypatch.setattr("sys.stdin", io.StringIO(doc))
+    code, out, _ = run(["-"], capsys)
+    assert code == 0 and "OK (exit 0)" in out

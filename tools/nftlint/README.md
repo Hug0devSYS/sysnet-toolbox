@@ -105,10 +105,10 @@ nftlint rules.json --sensitive-ports '22,3389,5432/postgres,6000-6010/x11'
 | `-F, --format` | `auto` (default), `nft-json`, `iptables-save` |
 | `--ss FILE` | `ss -tulnp` / `ss -tlnp` output, with or without header; numeric output (`-n`) is required and checked, scoped sockets such as `[fe80::1]%eth0:546` are supported |
 | `--live` | Read the running ruleset and sockets when no file is given |
-| `--timeout S` | Timeout of each `--live` command (default 15 s) |
+| `--timeout S` | Timeout of each `--live` command (default 15 s, 0 < S <= 3600) |
 | `--json` | Machine-readable report (findings + exposure) |
 | `--min-severity` | Hide findings below a severity (also excluded from the exit code) |
-| `--ignore CODE` | Suppress codes, repeatable or comma-separated |
+| `--ignore CODE` | Suppress codes, repeatable or comma-separated, case-insensitive; an unknown code is a usage error, so a typo cannot silently disable nothing |
 | `--sensitive-ports` | Replace the built-in sensitive port list. The built-in list is protocol-aware (UDP only counts for rpcbind, SNMP, CLDAP, IPMI, NFS, RDP and memcached); a custom list applies to every protocol |
 | `-v, --verbose` | Show the deciding rules in the exposure table |
 
@@ -116,7 +116,9 @@ nftlint rules.json --sensitive-ports '22,3389,5432/postgres,6000-6010/x11'
 
 Nagios/Icinga compatible: `0` nothing above low, `1` at least one medium
 finding, `2` at least one high finding, `3` input or usage error (unreadable
-file, unknown format, `nft` failure in `--live` mode).
+file, unknown format, malformed JSON objects, invalid option, `nft` failure
+in `--live` mode, interruption). Usage errors deliberately exit `3`, not
+argparse's usual `2`, which a monitoring system would read as CRITICAL.
 
 ## Sample output
 

@@ -136,6 +136,11 @@ def render_stmt(stmt: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Parser
 # ---------------------------------------------------------------------------
+def _key(value: Any) -> Optional[str]:
+    """Hashable, comparable form of a family/table/name field."""
+    return None if value is None else str(value)
+
+
 class NftJsonParser:
     def __init__(self, source: str) -> None:
         self.source = source
@@ -157,17 +162,25 @@ class NftJsonParser:
             for kind in ("set", "map"):
                 s = o.get(kind)
                 if isinstance(s, dict):
-                    self.sets[(s.get("family"), s.get("table"), s.get("name"))] = s
+                    self.sets[(_key(s.get("family")), _key(s.get("table")), _key(s.get("name")))] = s
         tables = set()
-        for o in objs:
+        for n, o in enumerate(objs):
             if not isinstance(o, dict):
                 continue
-            if "table" in o and isinstance(o["table"], dict):
-                tables.add((o["table"].get("family"), o["table"].get("name")))
-            elif "chain" in o and isinstance(o["chain"], dict):
-                self._chain(o["chain"])
-            elif "rule" in o and isinstance(o["rule"], dict):
-                self._rule(o["rule"])
+            # nft never emits malformed objects, but hand-edited or truncated files do:
+            # report them as a parse error instead of a traceback.
+            try:
+                if "table" in o and isinstance(o["table"], dict):
+                    tables.add((_key(o["table"].get("family")), _key(o["table"].get("name"))))
+                elif "chain" in o and isinstance(o["chain"], dict):
+                    self._chain(o["chain"])
+                elif "rule" in o and isinstance(o["rule"], dict):
+                    self._rule(o["rule"])
+            except (TypeError, AttributeError, KeyError, ValueError, IndexError) as exc:
+                kind = next(iter(o), "object")
+                raise ParseError(
+                    f"{self.source}: malformed {kind} (nftables[{n}]): {type(exc).__name__}: {exc}"
+                ) from None
         rs = self.ruleset
         rs.sources.append(
             {
