@@ -34,6 +34,7 @@ TOOLS = {
     "ntp-skew": "NTP source consistency check",
     "rogue-dhcp": "Rogue DHCP server watch",
     "disk-forecast": "Disk saturation forecast",
+    "bgp-sanity": "BGP prefix health check",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
