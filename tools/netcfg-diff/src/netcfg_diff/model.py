@@ -25,6 +25,19 @@ class ParseError(Exception):
         super().__init__(f"line {line}: {message}" if line else message)
 
 
+# Deepest statement nesting accepted. Real configurations stay far below
+# (Junos rarely exceeds 15 levels); anything deeper is not a configuration and
+# would exhaust the recursion limit of the comparison.
+MAX_DEPTH = 64
+
+
+def check_depth(root: Node) -> None:
+    """Raise ParseError when statements are nested deeper than MAX_DEPTH."""
+    for depth, _ in root.walk():
+        if depth > MAX_DEPTH:
+            raise ParseError(f"statements nested deeper than {MAX_DEPTH} levels: not a device configuration")
+
+
 @dataclass(eq=False)
 class Node:
     """One configuration statement and its sub-statements.
@@ -70,9 +83,12 @@ class Node:
             self._index.setdefault(c.key, c)
 
     def walk(self, depth: int = 0) -> Iterator[Tuple[int, Node]]:
-        yield depth, self
-        for c in self.children:
-            yield from c.walk(depth + 1)
+        """Pre-order traversal; iterative so that it never hits the recursion limit."""
+        stack: List[Tuple[int, Node]] = [(depth, self)]
+        while stack:
+            d, node = stack.pop()
+            yield d, node
+            stack.extend((d + 1, c) for c in reversed(node.children))
 
     def size(self) -> int:
         return sum(1 for _ in self.walk())

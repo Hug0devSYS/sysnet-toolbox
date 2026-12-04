@@ -7,7 +7,7 @@ from typing import List, Optional, Sequence
 
 from . import cisco, fortios, junos
 from .masking import Masker
-from .model import FAMILIES, Config, prune
+from .model import FAMILIES, Config, check_depth, prune
 
 _FORTI_CMD = re.compile(r"^\s*(config|edit|set|unset|next|end)\b")
 _JUNOS_BRACE = re.compile(r"(?:\{|;|\})\s*(?:#.*|/\*.*\*/)?$")
@@ -60,13 +60,16 @@ def load(
     patterns: List[re.Pattern] = list(ignore)
     if family == "cisco":
         cfg = cisco.parse(text, vendor, masker)
+        check_depth(cfg.root)
         if not keep_volatile:
             patterns.extend(cisco.VOLATILE)
         cfg.meta["removed"] = str(prune(cfg.root, patterns))
     elif family == "junos":
         cfg = junos.parse(text, vendor, masker)
+        check_depth(cfg.root)
         cfg.meta["removed"] = str(prune(cfg.root, patterns, on_path=True, drop_emptied=True))
     else:
         cfg = fortios.parse(text, vendor, masker)
+        check_depth(cfg.root)
         cfg.meta["removed"] = str(prune(cfg.root, patterns))
     return cfg

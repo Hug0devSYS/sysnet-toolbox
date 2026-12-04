@@ -211,9 +211,15 @@ def _in_section(change: Change, sections: Sequence[re.Pattern]) -> bool:
     return any(p.search(full) for p in sections)
 
 
-def list_files(root: str) -> Dict[str, str]:
+def list_files(root: str, errors: Optional[List[str]] = None) -> Dict[str, str]:
+    """Files below ``root`` by relative path; unreadable directories go to ``errors``."""
     out: Dict[str, str] = {}
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def onerror(exc: OSError) -> None:
+        if errors is not None:
+            errors.append(f"{exc.filename}: {exc.strerror or exc}")
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=onerror):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for f in sorted(filenames):
             if f.startswith("."):
@@ -252,6 +258,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return EXIT_ERROR
     except KeyboardInterrupt:
         return 130
+    except Exception as exc:  # noqa: BLE001 - never exit 1 ("differences") on a bug
+        print(f"netcfg-diff: internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT_ERROR
 
 
 def _main(argv: Optional[Sequence[str]] = None) -> int:
@@ -310,10 +319,13 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
 
 def run_dirs(args, ignore, sections, masker: Masker, color: bool) -> int:
     out, err = sys.stdout, sys.stderr
-    lfiles, rfiles = list_files(args.left), list_files(args.right)
+    errors: List[str] = []
+    lfiles, rfiles = list_files(args.left, errors), list_files(args.right, errors)
+    for e in errors:
+        print(f"netcfg-diff: {e}", file=err)
     only_left = sorted(set(lfiles) - set(rfiles))
     only_right = sorted(set(rfiles) - set(lfiles))
-    pairs, errors = [], []
+    pairs = []
     differ = False
     for rel in sorted(set(lfiles) & set(rfiles)):
         try:
@@ -332,6 +344,10 @@ def run_dirs(args, ignore, sections, masker: Masker, color: bool) -> int:
         except InputError as exc:
             errors.append(str(exc))
             print(f"netcfg-diff: {exc}", file=err)
+            continue
+        except Exception as exc:  # noqa: BLE001 - one bad file must not abort the whole tree
+            errors.append(f"{rel}: internal error: {type(exc).__name__}")
+            print(f"netcfg-diff: {errors[-1]}", file=err)
             continue
         pairs.append(res)
         if res.changes:

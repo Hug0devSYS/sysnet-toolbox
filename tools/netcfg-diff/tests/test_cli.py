@@ -235,4 +235,75 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert "netcfg-diff 0.1.1" in capsys.readouterr().out
+    assert "netcfg-diff 0.1.2" in capsys.readouterr().out
+
+
+def test_absurd_nesting_is_a_parse_error(capsys, tmp_path):
+    # Thousands of indentation levels used to raise RecursionError, which
+    # escaped as a traceback with exit status 1 ("differences found").
+    deep = tmp_path / "deep.cfg"
+    deep.write_text("\n".join(" " * i + f"line {i}" for i in range(3000)) + "\n")
+    code, _, err = run(capsys, "--vendor", "ios", str(deep), fixture_path("ios_old.cfg"))
+    assert code == 2 and "nested deeper than 64 levels" in err
+    junos = tmp_path / "deep.conf"
+    junos.write_text("a {\n" * 200 + "}\n" * 200)
+    code, _, err = run(capsys, "--vendor", "junos", str(junos), fixture_path("junos_old.conf"))
+    assert code == 2 and "nested deeper" in err
+
+
+def test_internal_error_exits_2(capsys, monkeypatch):
+    import netcfg_diff.cli as cli
+
+    def boom(*_a, **_k):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(cli, "diff_configs", boom)
+    code, out, err = run(capsys, fixture_path("ios_old.cfg"), fixture_path("ios_new.cfg"))
+    assert code == 2 and out == "" and "internal error: RuntimeError: bug" in err
+
+
+def test_directory_mode_isolates_internal_errors(capsys, backup_dirs, monkeypatch):
+    import netcfg_diff.cli as cli
+
+    real = cli.diff_configs
+
+    def flaky(left, right, ignore_order=False):
+        if left.family == "cisco":
+            raise RecursionError("maximum recursion depth exceeded")
+        return real(left, right, ignore_order)
+
+    monkeypatch.setattr(cli, "diff_configs", flaky)
+    a, b = backup_dirs
+    code, out, err = run(capsys, "--color", "never", a, b)
+    assert code == 2 and "internal error: RecursionError" in err
+    assert "1 file(s) compared, 0 with differences, 2 unpaired, 1 error(s)" in out
+
+
+NON_ROOT_POSIX = hasattr(os, "geteuid") and os.geteuid() != 0
+
+
+@pytest.mark.skipif(not NON_ROOT_POSIX, reason="needs a non-root POSIX user")
+def test_directory_mode_unreadable_subdirectory(capsys, backup_dirs):
+    a, b = backup_dirs
+    locked = os.path.join(b, "site1")
+    os.chmod(locked, 0)
+    try:
+        code, _, err = run(capsys, a, b)
+    finally:
+        os.chmod(locked, 0o755)
+    assert code == 2 and "site1" in err
+
+
+def test_walk_is_iterative_and_preorder():
+    from netcfg_diff.model import Node
+
+    root = Node("root")
+    cur = root
+    for i in range(5000):
+        cur = cur.add(Node(f"n{i}"))
+    assert sum(1 for _ in root.walk()) == 5001
+    tree = Node("r")
+    a = tree.add(Node("a"))
+    a.add(Node("a1"))
+    tree.add(Node("b"))
+    assert [(d, n.text) for d, n in tree.walk()] == [(0, "r"), (1, "a"), (2, "a1"), (1, "b")]

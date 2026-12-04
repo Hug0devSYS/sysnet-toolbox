@@ -71,7 +71,7 @@ Same convention as `diff(1)`, so it can gate a pipeline:
 |------|---------|
 | 0 | No semantic difference |
 | 1 | Differences found (or, in directory mode, files present on one side only) |
-| 2 | Error: unreadable file, parse error, incompatible dialects, bad option |
+| 2 | Error: unreadable file or directory, parse error, incompatible dialects, bad option, internal error (never reported as 1) |
 
 ### Examples
 
@@ -238,7 +238,10 @@ global `summary`.
 Files are paired by relative path (hidden files and directories such as
 `.git` are skipped). Each pair is detected and compared independently; a
 parse error in one file is reported on stderr and in `errors`, and the run
-continues (exit code 2 at the end).
+continues (exit code 2 at the end). The same applies to an unexpected
+internal error on one pair and to subdirectories that cannot be read
+(permission denied), which would otherwise make their files look
+"only in" the other tree.
 
 ## Limitations
 
@@ -268,6 +271,8 @@ continues (exit code 2 at the end).
   `ENC` values may be re-salted between two exports of an unchanged
   configuration on some releases; use `--secrets presence` if that creates
   noise.
+- Statements nested more than 64 levels deep are refused as a parse error
+  (real configurations stay far below; such input is not a configuration).
 - Inputs above 64 MiB are refused. Files are read as UTF-8 (a BOM is
   skipped); files that are not valid UTF-8 are read as Windows-1252, so a
   legacy-encoded backup compares equal to its UTF-8 re-export.
