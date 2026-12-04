@@ -7,6 +7,65 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-04
+
+### Added
+
+- **mail-dns-audit 0.1.0** (Go, standard library only): audit of a domain's
+  mail-related DNS in one pass.
+  - MX: NXDOMAIN, implicit MX, null MX (RFC 7505) and null MX mixed with
+    other records, IP-literal and CNAME targets, unresolvable or
+    non-routable MX hosts.
+  - SPF: every RFC 7208 permerror (several records, syntax, unknown
+    mechanisms, CIDR and macro syntax, include without record, loops), the
+    10 DNS-lookup and 2 void-lookup limits counted across nested
+    includes/redirects, `mx` with more than 10 names, `+all`/`?all`/no
+    `all` (through redirects), `ptr`, terms after `all`, broad and private
+    networks; include tree in the JSON output.
+  - DMARC: DMARCbis tree walk (no Public Suffix List) or `--org-domain`,
+    syntax including DMARCbis `np`/`t`/`psd`, `p=none`, `pct`, weak `sp`,
+    missing `rua`, effective policy for subdomains, authorisation records of
+    external `rua`/`ruf` destinations (RFC 7489 7.1).
+  - DKIM: named selectors plus a probe of common selector names (skipped
+    when `_domainkey` is NXDOMAIN), CNAME delegation, revoked keys, RSA key
+    size (RFC 8301), Ed25519, `h=sha1`, testing flag.
+  - MTA-STS: TXT record and `id`, policy fetched over verified HTTPS
+    without following redirects, Content-Type, `mode`, `max_age`, MX
+    coverage by the `mx:` patterns; policy published without TXT record.
+  - TLS-RPT: record syntax; required when MTA-STS or DANE is in use.
+  - DANE: TLSA at `_25._tcp.<mx>`, DNSSEC status of the MX and TLSA RRsets
+    from the resolver's AD bit, usability for SMTP (RFC 7672).
+  - `--smtp`: EHLO/STARTTLS/QUIT probe of every MX host (never `MAIL FROM`):
+    STARTTLS missing or injected, TLS version, TLSA match against the live
+    chain (DANE-EE, DANE-TA with signature check), PKIX validity when
+    MTA-STS applies, certificate expiry.
+  - Caching single-flight stub resolver (UDP with TCP fallback, resolver
+    failover, CNAME chains); text and JSON output; exit codes 0/1/2/3
+    (critical wins over unknown); per-domain time budget; Ctrl-C prints the
+    partial reports.
+  - Unit tests with mocked DNS, HTTPS and SMTP; `lab/dns-lab.sh` checks the
+    tool against real NSD (ldns-signed zones) and a validating Unbound.
+
+### Fixed
+
+- **netcfg-diff 0.1.2**: input nested thousands of levels deep (a
+  mis-detected or garbage file) raised `RecursionError`, which escaped as a
+  traceback with exit status 1 — "differences found" for `diff(1)`-style
+  callers. Nesting beyond 64 levels is now a parse error (exit 2) and the
+  tree walk is iterative.
+- **netcfg-diff 0.1.2**: any unexpected internal error now exits 2 with a
+  one-line message instead of a traceback and status 1.
+- **netcfg-diff 0.1.2**: directory mode: an internal error on one pair no
+  longer aborts the whole tree (reported in `errors`, exit 2), and
+  subdirectories that cannot be read are reported as errors instead of
+  making their files look "only in" the other tree.
+
+### Changed
+
+- **sysnet-presence 0.1.7**: describes `mail-dns-audit`.
+- Roadmap: `mail-dns-audit` done; new ideas `mail-blocklist-check`,
+  `dnssec-rollover-watch` and `smart-health`.
+
 ## 2026-12-02
 
 ### Added

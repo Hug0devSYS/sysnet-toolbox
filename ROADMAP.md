@@ -26,7 +26,6 @@ in table order).
 
 | Tool | Language | Priority | Problem solved | Effort |
 |------|----------|----------|----------------|--------|
-| `mail-dns-audit` | Go | P2 | Audit a domain's mail-related DNS in one pass: SPF (syntax, 10-lookup limit, `+all`), DKIM selectors, DMARC policy/alignment, MTA-STS policy fetch and TLS-RPT, DANE TLSA vs the live MX certificate. Reuses dnsdoctor's resolver and DNSSEC validation. | M |
 | `ssh-hostkey-audit` | Go | P2 | Inventory SSH host keys and negotiated algorithms across a fleet (pre-auth handshake only): weak KEX/ciphers/MACs, RSA keys < 3072 bits, DSA keys, and host-key drift against a stored baseline or `known_hosts`. | M |
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
 | `ct-watch` | Go | P2 | Watch Certificate Transparency for certificates issued for your own domains (crt.sh / CT log APIs): alert on unexpected issuers (compared with CAA records and an allow-list), unknown SANs and certificates not seen by `tlsaudit` in production. | M |
@@ -65,6 +64,9 @@ in table order).
 | `bgp-policy-audit` | Python | P2 | Offline audit of eBGP session policy against MANRS / BCP 194 from saved router configurations (FRR, BIRD 2, IOS/IOS-XR, Junos, EOS; reusing `netcfg-diff`'s parsers): sessions without max-prefix limits or inbound prefix filters, ROV not enforced (RPKI-invalid not rejected), bogon/too-specific/default-route acceptance, no GTSM/TTL security or TCP-MD5/TCP-AO, customer sessions without as-path filters, transit-to-peer leaks (RFC 9234 roles / OTC missing), communities not scrubbed at the edge; per-session report, JSON and Nagios. Complements `bgp-sanity`, which sees the outcome on the Internet, with the configuration that causes it. | M |
 | `peeringdb-check` | Python | P3 | Consistency between an AS's PeeringDB record and reality: IX LAN addresses and facilities listed vs configured BGP neighbours and interfaces (from saved configs), advertised max-prefix values vs the number of prefixes actually announced (RIPEstat, reusing `bgp-sanity`'s client) so peers do not tear sessions down, IRR as-set present and resolvable (no loop, not empty, not expanding to thousands of ASes), stale contacts and NOC role missing; read-only PeeringDB API (API key from the environment, optional). | S |
 | `timer-audit` | Bash | P3 | Scheduled-job health on Linux hosts without dependencies: systemd timers whose last run failed or never ran (`systemctl list-timers`, `ExecMainStatus`), missed persistent runs, cron entries in `/etc/cron*` and user crontabs with invalid syntax, non-existent or non-executable commands, jobs running as root from world-writable paths, overlapping runs without `flock`, cron output sent to a local mailbox nobody reads; Nagios and JSON output. | S |
+| `mail-blocklist-check` | Go | P2 | Reputation check of a domain's outbound mail infrastructure, the follow-up to `mail-dns-audit`: expands the SPF `ip4`/`ip6`/`a`/`mx` terms (and `--ip` lists) into the actual sending addresses, queries IP DNSBLs (Spamhaus ZEN via DQS key, Barracuda, SpamCop, ...) and domain lists (Spamhaus DBL, SURBL) for them and for the domain, and checks forward-confirmed reverse DNS and HELO naming of each sender; per-list return-code decoding, listing reasons, Nagios/JSON output. Read-only DNS queries; refuses public resolvers for lists that block them. | S |
+| `dnssec-rollover-watch` | Go | P2 | Follows DNSSEC key rollovers over time from a state file (complements `dnsdoctor`'s point-in-time chain check): KSK/ZSK sets per run, new keys published long enough before use (TTL of the DNSKEY RRset), old keys removed too early or never, DS at the parent vs CDS/CDNSKEY published by the child (RFC 7344/8078: mismatch, deletion request `0 3 0 AA==`), algorithm rollovers that sign with one algorithm only, RRSIG validity windows shrinking below the re-signing interval; alerts before a rollover breaks validation. | M |
+| `smart-health` | Bash | P3 | Disk health from `smartctl -j` (smartmontools 7+) and `nvme smart-log` without other dependencies: failing SMART self-assessment, reallocated/pending/uncorrectable sectors growing between runs (state file), NVMe percentage used, available spare and media errors, temperature against thresholds, self-tests never run or failed, drives behind a RAID controller (`-d megaraid,N`); Nagios with perfdata and Prometheus textfile output; needs root or the `disk` group (documented). | S |
 
 ## Done
 
@@ -84,6 +86,7 @@ in table order).
 | 11 | [`rogue-dhcp`](tools/rogue-dhcp/) | Python | 0.1.0 | 2026-11-25 |
 | 12 | [`disk-forecast`](tools/disk-forecast/) | Bash | 0.1.0 | 2026-11-27 |
 | 13 | [`bgp-sanity`](tools/bgp-sanity/) | Python | 0.1.0 | 2026-12-02 |
+| 14 | [`mail-dns-audit`](tools/mail-dns-audit/) | Go | 0.1.0 | 2026-12-04 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -178,6 +181,15 @@ visibility among RIS peers, unexpected origins and foreign more-specifics
 non-authoritative only, stale origins), bogon space and private ASNs;
 intent file or discovery of everything an AS announces; record/replay of
 raw answers; text, JSON, Nagios.
+
+`mail-dns-audit` — first tool from the new ideas: MX/null MX, SPF with the
+10-lookup and void-lookup limits across nested includes, DMARC discovery
+(DMARCbis tree walk) and external report authorisation, DKIM keys, MTA-STS
+policy fetch and MX coverage, TLS-RPT, DANE TLSA with DNSSEC status from the
+resolver's AD bit; optional STARTTLS probe matching TLSA records and MTA-STS
+certificates. Reuses dnsdoctor's DNS wire code (copied, each tool is a
+standalone module); DNSSEC validation is delegated to the configured
+validating resolver, like an MTA doing DANE.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

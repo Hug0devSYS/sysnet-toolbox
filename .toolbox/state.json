@@ -140,6 +140,17 @@
       ],
       "result": "success",
       "notes": "bgp-sanity 0.1.0 (P3 #13, last item of the initial backlog) built with the Python standard library only: ruff check/format and 110 pytest tests pass on Python 3.13 against a simulated RIPEstat (RPKI oracle = independent naive RFC 6811 implementation); packaging and entry point verified in a venv. stat.ripe.net is not reachable from the sandbox (egress proxy 403), so response formats follow the RIPEstat documentation and parsing tolerates integer or 'AS' origins; --record captures real answers if a field differs. Design decisions: critical wins over unknown; loose maxLength reported only when some allowed more-specific is not announced; IRR checked on exact-match routes plus announced own more-specifics; discovery treats prefixes unseen for 12 h as withdrawn; --max-prefixes 200 by default (fair use). nftlint maintenance (0.1.2): usage errors exit 3 instead of 2, malformed nft JSON objects are parse errors (mutation fuzz, 30k iterations, no remaining crash), internal errors and Ctrl-C exit 3, stdin used twice rejected, --timeout and --ignore validated; ruff and 104 pytest tests pass. sysnet-presence 0.1.6: bgp-sanity description (required by its every-tool test); 49 tests pass. Initial backlog complete; next run: new tool from the new ideas (highest priority first, P2 mail-dns-audit) + maintenance of netcfg-diff (oldest, 2026-10-30, tie with subnet-planner)."
+    },
+    {
+      "date": "2026-12-04",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "mail-dns-audit",
+        "netcfg-diff",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "mail-dns-audit 0.1.0 (first item of the new ideas, P2) built with the Go standard library only: gofmt/vet/test -race pass (SPF permerrors and limits, DMARC parsing and tree walk, DKIM keys, MTA-STS fetch against an httptest TLS server, DANE matching including a forged DANE-TA chain, STARTTLS probes against an in-process SMTP server, CLI end to end through the wire format). lab/dns-lab.sh: 11 checks pass against real NSD 4.8 zones signed with ldns-signzone behind a validating Unbound 1.19 (AD bit, validated NXDOMAIN, expired signatures -> SERVFAIL -> UNKNOWN, 2048-bit DKIM key over three TXT strings, DANE states, SPF permerror). Public DNS is not usable from the sandbox (every name answers NXDOMAIN), so no live Internet smoke test. Design decisions: DNSSEC from the resolver's AD bit (like Postfix/Exim DANE) instead of re-implementing validation; SPF lookups counted structurally (worst case); DMARCbis tree walk instead of the Public Suffix List; SMTP probing opt-in (--smtp) because outbound 25 is often filtered; unreachable port 25 is UNKNOWN, not a server fault. netcfg-diff maintenance (0.1.2): deeply nested input raised RecursionError and exited 1 ('differences found') -> nesting limit (64) as a parse error and iterative tree walk; any internal error exits 2; per-pair isolation and unreadable subdirectories reported in directory mode; ruff and 60 pytest tests pass (also as a non-root user). sysnet-presence 0.1.7: mail-dns-audit description (required by its every-tool test); 49 tests pass. Next run: new tool ssh-hostkey-audit (P2, next in table order) + maintenance of subnet-planner (oldest, 2026-10-30, never maintained)."
     }
   ],
   "tools": {
@@ -163,15 +174,15 @@
     },
     "netcfg-diff": {
       "language": "Python",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "created": "2026-10-21",
-      "last_maintenance": "2026-10-30"
+      "last_maintenance": "2026-12-04"
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-02",
+      "last_maintenance": "2026-12-04",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -227,6 +238,12 @@
       "version": "0.1.0",
       "created": "2026-12-02",
       "last_maintenance": "2026-12-02"
+    },
+    "mail-dns-audit": {
+      "language": "Go",
+      "version": "0.1.0",
+      "created": "2026-12-04",
+      "last_maintenance": "2026-12-04"
     }
   }
 }
