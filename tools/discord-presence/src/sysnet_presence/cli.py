@@ -35,6 +35,7 @@ TOOLS = {
     "rogue-dhcp": "Rogue DHCP server watch",
     "disk-forecast": "Disk saturation forecast",
     "bgp-sanity": "BGP prefix health check",
+    "mail-dns-audit": "Mail DNS audit",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
