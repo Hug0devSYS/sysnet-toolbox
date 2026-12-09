@@ -142,3 +142,23 @@ func TestParseVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestClean(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":       "plain",
+		"café":        "café",
+		"a\tb":        "a b",
+		"\x1b[31mred": "?[31mred",
+		"x\u009by":    "x?y",
+		"bad\xffutf8": "bad�utf8",
+		"del\x7f":     "del?",
+	} {
+		if got := Clean(in); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+	res, err := Load("j", strings.NewReader(`[{"prefix":"10.0.0.0/24","description":"\u001b[2Jx","vrf":{"name":"a\u0007"}}]`))
+	if err != nil || len(res.Entries) != 1 || res.Entries[0].Name != "?[2Jx" || res.Entries[0].VRF != "a?" {
+		t.Fatalf("%v %+v", err, res.Entries)
+	}
+}

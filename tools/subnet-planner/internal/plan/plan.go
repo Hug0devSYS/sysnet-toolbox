@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Hug0devSYS/sysnet-toolbox/tools/subnet-planner/internal/inventory"
 	"github.com/Hug0devSYS/sysnet-toolbox/tools/subnet-planner/internal/ipmath"
 )
 
@@ -66,7 +67,7 @@ func ParseRequest(s string, order int) (Request, error) {
 	if err != nil {
 		return Request{}, fmt.Errorf("request %q: %w", s, err)
 	}
-	return Request{Name: strings.TrimSpace(name), Hosts: h, Len: l, Order: order}, nil
+	return Request{Name: inventory.Clean(strings.TrimSpace(name)), Hosts: h, Len: l, Order: order}, nil
 }
 
 // ReadRequests reads one request per line: "name,size[,vlan[,note]]" (CSV,
@@ -111,12 +112,12 @@ func ReadRequests(r io.Reader, first int) ([]Request, error) {
 			}
 			return nil, fmt.Errorf("line %d: %w", lineNo, err)
 		}
-		req := Request{Name: fields[0], Hosts: h, Len: l, Order: first + len(out)}
+		req := Request{Name: inventory.Clean(fields[0]), Hosts: h, Len: l, Order: first + len(out)}
 		if len(fields) > 2 {
-			req.VLAN = fields[2]
+			req.VLAN = inventory.Clean(fields[2])
 		}
 		if len(fields) > 3 {
-			req.Note = strings.Join(fields[3:], ",")
+			req.Note = inventory.Clean(strings.Join(fields[3:], ","))
 		}
 		if req.Name == "" {
 			return nil, fmt.Errorf("line %d: empty name", lineNo)

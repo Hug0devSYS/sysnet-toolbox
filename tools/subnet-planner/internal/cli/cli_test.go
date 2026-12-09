@@ -213,3 +213,48 @@ func TestInfo(t *testing.T) {
 		t.Error("invalid")
 	}
 }
+
+// Regression tests for 0.1.1.
+
+func TestLimitsAndExplicitNegativeFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"info", "--split", "-1", "10.0.0.0/8"},
+		{"info", "--limit", "-1", "10.0.0.0/8"},
+		{"free", "--parent", "10.0.0.0/24", "--split", "-1"},
+		{"free", "--parent", "10.0.0.0/24", "--limit", "-5"},
+	} {
+		if code, _, e := run(t, "", args...); code != ExitUnknown || !strings.Contains(e, "must") {
+			t.Errorf("%v: exit %d %q", args, code, e)
+		}
+	}
+	// --limit 0 ("no limit") is bounded instead of enumerating 2^96 blocks.
+	code, o, e := run(t, "", "free", "--parent", "2001:db8::/32", "--split", "128", "--limit", "0", "--json")
+	if code != ExitOK {
+		t.Fatalf("exit %d %s", code, e)
+	}
+	var out struct {
+		Free      []string `json:"free"`
+		Truncated bool     `json:"truncated"`
+	}
+	if err := json.Unmarshal([]byte(o), &out); err != nil || len(out.Free) != maxBlocks || !out.Truncated {
+		t.Fatalf("%v %d %v", err, len(out.Free), out.Truncated)
+	}
+}
+
+func TestControlCharactersAreNeutralised(t *testing.T) {
+	csv := write(t, "esc.csv", "prefix,description,vlan\n10.0.0.0/24,\x1b[2J\x1b]0;pwned\x07evil,1\x1b[31m\n10.0.0.0/24,"+strings.Repeat("x", 500)+",2\n")
+	code, o, _ := run(t, "", "check", csv)
+	if code != ExitCritical {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.ContainsAny(o, "\x1b\x07") {
+		t.Fatalf("escape sequence reached the output: %q", o)
+	}
+	if !strings.Contains(o, "?[2J?]0;pwned?evil") || strings.Contains(o, strings.Repeat("x", 200)) {
+		t.Fatalf("output %q", o)
+	}
+	code, o, _ = run(t, "", "plan", "--parent", "10.0.0.0/24", "a\x1b[31m=/26")
+	if code != ExitOK || strings.Contains(o, "\x1b") {
+		t.Fatalf("plan: %d %q", code, o)
+	}
+}

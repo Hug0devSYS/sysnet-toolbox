@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Hug0devSYS/sysnet-toolbox/tools/subnet-planner/internal/ipmath"
 )
@@ -125,10 +126,54 @@ func Load(name string, r io.Reader) (Result, error) {
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	trimmed := bytes.TrimSpace(data)
+	var res Result
 	if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
-		return loadJSON(name, trimmed)
+		res, err = loadJSON(name, trimmed)
+	} else {
+		res, err = loadText(name, data)
 	}
-	return loadText(name, data)
+	res.sanitize()
+	return res, err
+}
+
+// sanitize replaces control characters in every free-text field: IPAM
+// exports are edited by many people, and a description containing ANSI
+// escape sequences must not be able to rewrite the operator's terminal.
+func (r *Result) sanitize() {
+	for i := range r.Entries {
+		e := &r.Entries[i]
+		for _, f := range []*string{&e.Raw, &e.VRF, &e.Status, &e.Role, &e.Name, &e.VLAN, &e.Site} {
+			*f = Clean(*f)
+		}
+	}
+	for i := range r.Problems {
+		r.Problems[i].Raw = Clean(r.Problems[i].Raw)
+		r.Problems[i].Message = Clean(r.Problems[i].Message)
+	}
+}
+
+// Clean replaces C0/C1 control characters and DEL with '?' (tabs become
+// spaces) and invalid UTF-8 with U+FFFD.
+func Clean(s string) string {
+	clean := true
+	for _, c := range s {
+		if c < 0x20 || (c >= 0x7f && c < 0xa0) || c == utf8.RuneError {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	return strings.Map(func(c rune) rune {
+		switch {
+		case c == '\t':
+			return ' '
+		case c < 0x20 || (c >= 0x7f && c < 0xa0):
+			return '?'
+		}
+		return c
+	}, strings.ToValidUTF8(s, "\uFFFD"))
 }
 
 // --- plain text and CSV ---------------------------------------------------

@@ -242,7 +242,10 @@ Reverse DNS:   10.168.192.in-addr.arpa
 
 `free --split 24` lists the free space as `/24`s (smaller fragments are
 omitted, `--limit` caps the output); `info --split N` lists the subnets of
-a prefix. Both support `--json`.
+a prefix. Both support `--json`. `--limit 0` means "as many as allowed":
+listings are always capped at 1 048 576 blocks (an IPv6 `/32` split into
+`/128`s would otherwise never end), and the JSON `truncated` field tells
+when the cap was hit.
 
 ## JSON output
 
@@ -270,4 +273,8 @@ later plan.
 Offline and read-only: no network access, no writes, no privileges. NetBox
 API tokens are never handled by the tool (the `curl` examples keep them in
 your shell environment). Inventory exports may be sensitive; the tool does
-not log or transmit them.
+not log or transmit them. Control characters in free-text fields
+(descriptions, names, VLAN, site, VRF, request names) are replaced with `?`
+when files are read, so an export cannot inject terminal escape sequences
+into the report; long descriptions are shortened in text output (JSON keeps
+them).

@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 	"net/netip"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Hug0devSYS/sysnet-toolbox/tools/subnet-planner/internal/check"
 	"github.com/Hug0devSYS/sysnet-toolbox/tools/subnet-planner/internal/inventory"
@@ -132,7 +134,7 @@ func renderCheck(env Env, rep check.Report, col colorizer, quiet bool) {
 			for _, r := range f.Refs {
 				extra := []string{}
 				if r.Label != "" {
-					extra = append(extra, r.Label)
+					extra = append(extra, truncate(r.Label, 120))
 				}
 				if r.Status != "" {
 					extra = append(extra, "status "+r.Status)
@@ -141,7 +143,7 @@ func renderCheck(env Env, rep check.Report, col colorizer, quiet bool) {
 				if len(extra) > 0 {
 					tail = " (" + strings.Join(extra, "; ") + ")"
 				}
-				fmt.Fprintf(w, "    %s  %s%s\n", col.dim(r.Where), r.Raw, tail)
+				fmt.Fprintf(w, "    %s  %s%s\n", col.dim(r.Where), truncate(r.Raw, 120), tail)
 			}
 		}
 		if len(rep.Findings) > 0 {
@@ -314,7 +316,7 @@ func runFree(args []string, env Env) int {
 	fs.Var(&exclude, "exclude", "prefix in use; repeatable")
 	vrf := fs.String("vrf", "", "only --used entries of this VRF consume space")
 	split := fs.Int("split", -1, "list free space as subnets of this prefix length (smaller free blocks are omitted)")
-	limit := fs.Int("limit", 256, "maximum number of blocks printed (0 = no limit)")
+	limit := fs.Int("limit", 256, "maximum number of blocks printed (0 = up to 1048576)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	pos, code, ok := parseFlags(fs, args)
 	if !ok {
@@ -332,8 +334,16 @@ func runFree(args []string, env Env) int {
 		return usageErr(env, "free", "--parent: %v", err)
 	}
 	pr := ipmath.PrefixRange(parent)
-	if *split >= 0 && (*split < parent.Bits() || *split > pr.Bits()) {
+	if flagSet(fs, "split") && (*split < parent.Bits() || *split > pr.Bits()) {
 		return usageErr(env, "free", "--split must be between /%d and /%d", parent.Bits(), pr.Bits())
+	}
+	if *limit < 0 {
+		return usageErr(env, "free", "--limit must not be negative (0 = up to %d blocks)", maxBlocks)
+	}
+	// "No limit" is still bounded: --split 128 on a /32 would otherwise
+	// try to list 2^96 blocks.
+	if *limit == 0 || *limit > maxBlocks {
+		*limit = maxBlocks
 	}
 	var usedR []ipmath.Range
 	if len(used) > 0 {
@@ -473,8 +483,14 @@ func runInfo(args []string, env Env) int {
 	if len(pos) == 0 {
 		return usageErr(env, "info", "give at least one prefix or address")
 	}
-	if *limit <= 0 {
-		*limit = 1 << 20
+	if *limit < 0 {
+		return usageErr(env, "info", "--limit must not be negative (0 = up to %d)", maxBlocks)
+	}
+	if *limit == 0 || *limit > maxBlocks {
+		*limit = maxBlocks
+	}
+	if flagSet(fs, "split") && *split < 0 {
+		return usageErr(env, "info", "--split must be a prefix length (0-128)")
 	}
 	var results []infoResult
 	for _, a := range pos {
@@ -604,4 +620,24 @@ func renderInfo(env Env, r infoResult) {
 			fmt.Fprintf(w, "  ... (--limit to show more)\n")
 		}
 	}
+}
+
+// maxBlocks bounds every listing of subnets or free blocks.
+const maxBlocks = 1 << 20
+
+// flagSet reports whether a flag was given on the command line (so that
+// an explicit negative value is rejected instead of meaning "unset").
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// truncate shortens s to at most n runes for text output.
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n-1]) + "…"
 }
