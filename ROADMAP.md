@@ -26,7 +26,6 @@ in table order).
 
 | Tool | Language | Priority | Problem solved | Effort |
 |------|----------|----------|----------------|--------|
-| `ssh-hostkey-audit` | Go | P2 | Inventory SSH host keys and negotiated algorithms across a fleet (pre-auth handshake only): weak KEX/ciphers/MACs, RSA keys < 3072 bits, DSA keys, and host-key drift against a stored baseline or `known_hosts`. | M |
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
 | `ct-watch` | Go | P2 | Watch Certificate Transparency for certificates issued for your own domains (crt.sh / CT log APIs): alert on unexpected issuers (compared with CAA records and an allow-list), unknown SANs and certificates not seen by `tlsaudit` in production. | M |
 | `cfg-vault` | Python | P2 | Scheduled configuration backup of network devices (SSH/NETCONF, Netmiko-compatible device types) into a git repository, with secret redaction (passwords, SNMP communities, keys), per-device diffs and a change report; read-only towards devices. | M |
@@ -67,6 +66,9 @@ in table order).
 | `mail-blocklist-check` | Go | P2 | Reputation check of a domain's outbound mail infrastructure, the follow-up to `mail-dns-audit`: expands the SPF `ip4`/`ip6`/`a`/`mx` terms (and `--ip` lists) into the actual sending addresses, queries IP DNSBLs (Spamhaus ZEN via DQS key, Barracuda, SpamCop, ...) and domain lists (Spamhaus DBL, SURBL) for them and for the domain, and checks forward-confirmed reverse DNS and HELO naming of each sender; per-list return-code decoding, listing reasons, Nagios/JSON output. Read-only DNS queries; refuses public resolvers for lists that block them. | S |
 | `dnssec-rollover-watch` | Go | P2 | Follows DNSSEC key rollovers over time from a state file (complements `dnsdoctor`'s point-in-time chain check): KSK/ZSK sets per run, new keys published long enough before use (TTL of the DNSKEY RRset), old keys removed too early or never, DS at the parent vs CDS/CDNSKEY published by the child (RFC 7344/8078: mismatch, deletion request `0 3 0 AA==`), algorithm rollovers that sign with one algorithm only, RRSIG validity windows shrinking below the re-signing interval; alerts before a rollover breaks validation. | M |
 | `smart-health` | Bash | P3 | Disk health from `smartctl -j` (smartmontools 7+) and `nvme smart-log` without other dependencies: failing SMART self-assessment, reallocated/pending/uncorrectable sectors growing between runs (state file), NVMe percentage used, available spare and media errors, temperature against thresholds, self-tests never run or failed, drives behind a RAID controller (`-d megaraid,N`); Nagios with perfdata and Prometheus textfile output; needs root or the `disk` group (documented). | S |
+| `dns-exposure-check` | Go | P2 | Self-audit of your own authoritative DNS servers from the outside (complements `dnsdoctor`'s consistency checks): zone transfers (AXFR/IXFR) allowed to arbitrary clients, open recursion on authoritative servers (amplification), large `ANY`/DNSSEC answers without minimal responses or rate limiting hints, `version.bind`/`hostname.bind` disclosure, EDNS and TCP compliance (DNS Flag Day 2020: EDNS buffer > 1232, truncation and TCP fallback), cookies (RFC 7873) support; per-server report and Nagios exit codes. Queries only the servers listed in your own NS records. | M |
+| `haproxy-audit` | Python | P2 | Audit HAProxy load balancers from `haproxy.cfg` (includes, defaults inheritance) and the runtime API (`show stat`, `show servers state` over the stats socket, read-only): backends with every server down or in maintenance, servers without health checks, missing `timeout client/server/connect` (slowloris and stuck connections), `maxconn` sums above the global limit, weak `ssl-default-bind-ciphers`/`ssl-min-ver`, certificates in `crt` directories close to expiry, ACLs referencing undefined backends, `option forwardfor` missing in HTTP mode; JSON and Nagios output. | M |
+| `authkeys-audit` | Bash | P2 | Inventory of SSH user keys on Linux hosts without dependencies (the user-side counterpart of `ssh-hostkey-audit`): every `authorized_keys` reachable through `AuthorizedKeysFile` (from `sshd -T`), weak key types (DSA, RSA < 3072), keys without `from=`/`command=`/`restrict` on service accounts, the same key authorised for many accounts or hosts (fleet JSON merge), keys not in an allow-list of known owners (departed users), group/world-writable files and parent directories (`StrictModes`), `AuthorizedKeysCommand` in use; text/JSON, Nagios exit codes, read-only. | M |
 
 ## Done
 
@@ -87,6 +89,7 @@ in table order).
 | 12 | [`disk-forecast`](tools/disk-forecast/) | Bash | 0.1.0 | 2026-11-27 |
 | 13 | [`bgp-sanity`](tools/bgp-sanity/) | Python | 0.1.0 | 2026-12-02 |
 | 14 | [`mail-dns-audit`](tools/mail-dns-audit/) | Go | 0.1.0 | 2026-12-04 |
+| 15 | [`ssh-hostkey-audit`](tools/ssh-hostkey-audit/) | Go | 0.1.0 | 2026-12-09 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -190,6 +193,16 @@ resolver's AD bit; optional STARTTLS probe matching TLSA records and MTA-STS
 certificates. Reuses dnsdoctor's DNS wire code (copied, each tool is a
 standalone module); DNSSEC validation is delegated to the configured
 validating resolver, like an MTA doing DANE.
+
+`ssh-hostkey-audit` — SSH fleet audit from the pre-authentication
+handshake: every host key collected (one key exchange per key family) and
+proved by verifying the server's signature over the exchange hash, weak
+KEX/host key/cipher/MAC/compression algorithms, Terrapin exposure, missing
+post-quantum KEX, RSA/DSA key strength, OpenSSH host certificates, drift
+against known_hosts (hashed, `@cert-authority`, `@revoked`) or a JSON
+baseline, keys shared between hosts and different keys behind one name;
+known_hosts writer. Implements curve25519, NIST ECDH and MODP groups
+1/14/16/18 on the Go standard library.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

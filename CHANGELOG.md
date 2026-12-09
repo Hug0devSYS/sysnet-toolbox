@@ -7,6 +7,62 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-09
+
+### Added
+
+- **ssh-hostkey-audit 0.1.0** (Go, standard library only): SSH host key
+  and algorithm audit of a fleet from the pre-authentication handshake.
+  - One connection reads the identification and the server's `KEXINIT`;
+    one key exchange per host key family (Ed25519, ECDSA P-256/384/521,
+    RSA via `rsa-sha2-512`, DSA, each certificate type) collects every
+    host key. The exchange hash is recomputed and the server's signature
+    verified with the received key; the connection is closed with
+    `DISCONNECT` before `NEWKEYS` (no session keys, no authentication).
+  - Key exchange implemented for `curve25519-sha256`, `ecdh-sha2-nistp*`
+    and the MODP groups 1, 14, 16 and 18 (primes generated from the RFC
+    2409/3526 formula and cross-checked against OpenSSL).
+  - Findings: weak KEX (RFC 9142), `ssh-dss`/`ssh-rsa` host key
+    algorithms, Sweet32/RC4/CBC ciphers, MD5/SHA-1/96-bit/64-bit MACs,
+    pre-auth `zlib`, Terrapin (CVE-2023-48795) without strict KEX, no
+    post-quantum hybrid KEX (`--require-pq`), RSA < 2048 / < 3072 bits, DSA
+    keys, invalid exchange-hash signatures, keys that do not match the
+    negotiated algorithm, SSH-1.99.
+  - OpenSSH host certificates: type, CA signature, validity window and
+    expiry (`--cert-warn`), principals vs the target name (wildcards),
+    `ssh-rsa` CA signatures, weak CA keys.
+  - Drift: `--known-hosts` (hashed names, `[host]:port`, wildcards and
+    negation, `@cert-authority`, `@revoked`, stale entries) and a JSON
+    `--baseline`; `--update-baseline` never overwrites a changed key
+    without `--accept-changed` and keeps key types not collected.
+  - Fleet checks: the same key on several hosts (cloned images), different
+    keys or algorithm lists behind one name (`--all-addresses`).
+  - `--write-known-hosts` (optionally `--hash`) from verified keys,
+    `--quick`, `--delay`, `--family`, `--allow`, `--ignore`; text and JSON
+    output, exit codes 0/1/2/3 (critical wins over unknown), partial
+    results on SIGINT/SIGTERM or `--max-time`.
+  - Unit tests against an in-process SSH server (every KEX method, real
+    signatures and certificates, fault injection) and a 20 000-iteration
+    mutation test of the parsers; `lab/sshd-lab.sh` checks 25 scenarios
+    against real OpenSSH 9.6 `sshd`, `ssh-keygen` and `ssh-keyscan`.
+
+### Fixed
+
+- **subnet-planner 0.1.1**: `free --split N --limit 0` (or a negative
+  limit) enumerated every block — an IPv6 `/32` split into `/128`s never
+  finished and exhausted memory. Listings are now capped at 2^20 blocks
+  (JSON `truncated` set) and a negative `--limit` is a usage error.
+- **subnet-planner 0.1.1**: an explicit negative `--split` was silently
+  ignored by `info` and `free`; it is now a usage error.
+- **subnet-planner 0.1.1**: control characters in IPAM descriptions, names,
+  VLAN, site, VRF and plan request names reached the terminal (escape
+  sequence injection from an export); they are replaced when files are
+  read, and long labels are shortened in text output.
+
+### Changed
+
+- **sysnet-presence 0.1.8**: describes ssh-hostkey-audit.
+
 ## 2026-12-04
 
 ### Added

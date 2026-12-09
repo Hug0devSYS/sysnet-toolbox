@@ -151,6 +151,17 @@
       ],
       "result": "success",
       "notes": "mail-dns-audit 0.1.0 (first item of the new ideas, P2) built with the Go standard library only: gofmt/vet/test -race pass (SPF permerrors and limits, DMARC parsing and tree walk, DKIM keys, MTA-STS fetch against an httptest TLS server, DANE matching including a forged DANE-TA chain, STARTTLS probes against an in-process SMTP server, CLI end to end through the wire format). lab/dns-lab.sh: 11 checks pass against real NSD 4.8 zones signed with ldns-signzone behind a validating Unbound 1.19 (AD bit, validated NXDOMAIN, expired signatures -> SERVFAIL -> UNKNOWN, 2048-bit DKIM key over three TXT strings, DANE states, SPF permerror). Public DNS is not usable from the sandbox (every name answers NXDOMAIN), so no live Internet smoke test. Design decisions: DNSSEC from the resolver's AD bit (like Postfix/Exim DANE) instead of re-implementing validation; SPF lookups counted structurally (worst case); DMARCbis tree walk instead of the Public Suffix List; SMTP probing opt-in (--smtp) because outbound 25 is often filtered; unreachable port 25 is UNKNOWN, not a server fault. netcfg-diff maintenance (0.1.2): deeply nested input raised RecursionError and exited 1 ('differences found') -> nesting limit (64) as a parse error and iterative tree walk; any internal error exits 2; per-pair isolation and unreadable subdirectories reported in directory mode; ruff and 60 pytest tests pass (also as a non-root user). sysnet-presence 0.1.7: mail-dns-audit description (required by its every-tool test); 49 tests pass. Next run: new tool ssh-hostkey-audit (P2, next in table order) + maintenance of subnet-planner (oldest, 2026-10-30, never maintained)."
+    },
+    {
+      "date": "2026-12-09",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "ssh-hostkey-audit",
+        "subnet-planner",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "ssh-hostkey-audit 0.1.0 (P2, next new idea in table order) built with the Go standard library only (client-side curve25519, NIST ECDH and MODP 1/14/16/18 key exchange; exchange-hash signatures verified; OpenSSH certificates parsed and CA signatures verified). gofmt/vet/test -race pass: in-process SSH server implementing the server side of every KEX with fault injection, OpenSSH 9.6 fingerprint/MD5/hashed known_hosts vectors, MODP primes generated from the RFC formula and cross-checked against OpenSSL, 20k-iteration parser mutation test. lab/sshd-lab.sh: 25 scenarios pass against real OpenSSH 9.6 sshd (each of the 10 KEX methods against a restricted server with fingerprints equal to ssh-keygen, DSA, known_hosts from ssh-keyscan plain and hashed, changed/@revoked keys, @cert-authority, --write-known-hosts read back by ssh-keygen -F, baseline rotation, expired/mismatched certificates, hardened config OK, closed port). The test suite caught a real bug before release (--quick --update-baseline dropped uncollected key types). Design decisions: our KEXINIT mirrors the server's cipher/MAC lists (never used, negotiation always succeeds); one connection per key family; GEX and PQ hybrids audited from KEXINIT but not used to fetch keys; no banner-based CVE matching (distribution backports); --update-baseline refuses changed keys without --accept-changed. subnet-planner maintenance (0.1.1): unbounded free --split enumeration with --limit 0/negative (IPv6 /32 into /128s never ended), explicit negative --split ignored, terminal escape injection from IPAM descriptions; regression tests; gofmt/vet/test -race pass. sysnet-presence 0.1.8: ssh-hostkey-audit description (required by its every-tool test); ruff and 49 pytest tests pass. Next run: new tool ct-watch (P2, next in table order) + maintenance of syslog-triage (oldest, 2026-11-13, never maintained)."
     }
   ],
   "tools": {
@@ -180,9 +191,9 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-04",
+      "last_maintenance": "2026-12-09",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -199,9 +210,9 @@
     },
     "subnet-planner": {
       "language": "Go",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "created": "2026-10-30",
-      "last_maintenance": "2026-10-30"
+      "last_maintenance": "2026-12-09"
     },
     "syslog-triage": {
       "language": "Go",
@@ -244,6 +255,12 @@
       "version": "0.1.0",
       "created": "2026-12-04",
       "last_maintenance": "2026-12-04"
+    },
+    "ssh-hostkey-audit": {
+      "language": "Go",
+      "version": "0.1.0",
+      "created": "2026-12-09",
+      "last_maintenance": "2026-12-09"
     }
   }
 }
