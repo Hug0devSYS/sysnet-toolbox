@@ -37,6 +37,7 @@ TOOLS = {
     "bgp-sanity": "BGP prefix health check",
     "mail-dns-audit": "Mail DNS audit",
     "ssh-hostkey-audit": "SSH host key audit",
+    "ct-watch": "Certificate Transparency watch",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
