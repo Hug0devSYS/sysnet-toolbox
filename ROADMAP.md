@@ -27,7 +27,6 @@ in table order).
 | Tool | Language | Priority | Problem solved | Effort |
 |------|----------|----------|----------------|--------|
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
-| `ct-watch` | Go | P2 | Watch Certificate Transparency for certificates issued for your own domains (crt.sh / CT log APIs): alert on unexpected issuers (compared with CAA records and an allow-list), unknown SANs and certificates not seen by `tlsaudit` in production. | M |
 | `cfg-vault` | Python | P2 | Scheduled configuration backup of network devices (SSH/NETCONF, Netmiko-compatible device types) into a git repository, with secret redaction (passwords, SNMP communities, keys), per-device diffs and a change report; read-only towards devices. | M |
 | `l2-guard` | Python | P3 | Passive ARP/NDP monitoring on a segment: duplicate IP addresses, default-gateway MAC changes, unexpected IPv6 router advertisements (rogue RA), flip-flopping hosts; syslog/JSON alerts. Complements `rogue-dhcp`. | S |
 | `wg-audit` | Python | P2 | Audit WireGuard configurations and live state (`wg show all dump`, `wg-quick` / systemd-networkd files): overlapping or over-broad `AllowedIPs` between peers (silent traffic hijack), duplicate/reused keys, peers without recent handshake, missing `PersistentKeepalive` behind NAT, world-readable private keys, and whether the listen port is actually allowed by the firewall (reuses nftlint's exposure engine). | M |
@@ -69,6 +68,9 @@ in table order).
 | `dns-exposure-check` | Go | P2 | Self-audit of your own authoritative DNS servers from the outside (complements `dnsdoctor`'s consistency checks): zone transfers (AXFR/IXFR) allowed to arbitrary clients, open recursion on authoritative servers (amplification), large `ANY`/DNSSEC answers without minimal responses or rate limiting hints, `version.bind`/`hostname.bind` disclosure, EDNS and TCP compliance (DNS Flag Day 2020: EDNS buffer > 1232, truncation and TCP fallback), cookies (RFC 7873) support; per-server report and Nagios exit codes. Queries only the servers listed in your own NS records. | M |
 | `haproxy-audit` | Python | P2 | Audit HAProxy load balancers from `haproxy.cfg` (includes, defaults inheritance) and the runtime API (`show stat`, `show servers state` over the stats socket, read-only): backends with every server down or in maintenance, servers without health checks, missing `timeout client/server/connect` (slowloris and stuck connections), `maxconn` sums above the global limit, weak `ssl-default-bind-ciphers`/`ssl-min-ver`, certificates in `crt` directories close to expiry, ACLs referencing undefined backends, `option forwardfor` missing in HTTP mode; JSON and Nagios output. | M |
 | `authkeys-audit` | Bash | P2 | Inventory of SSH user keys on Linux hosts without dependencies (the user-side counterpart of `ssh-hostkey-audit`): every `authorized_keys` reachable through `AuthorizedKeysFile` (from `sshd -T`), weak key types (DSA, RSA < 3072), keys without `from=`/`command=`/`restrict` on service accounts, the same key authorised for many accounts or hosts (fleet JSON merge), keys not in an allow-list of known owners (departed users), group/world-writable files and parent directories (`StrictModes`), `AuthorizedKeysCommand` in use; text/JSON, Nagios exit codes, read-only. | M |
+| `acme-renew-audit` | Python | P2 | Health of ACME certificate automation on Linux hosts before validity drops to 47 days (CA/B Forum SC-081): inventories certbot, acme.sh, lego and Caddy/Traefik stores, checks that a renewal timer or cron job exists and last succeeded, renewal configs whose authenticator or hook is broken (deploy hook missing, service not reloaded so the old certificate is still served — compared with a local TLS probe), ARI (RFC 9773) support and renewal windows, certificates on disk expiring before the next scheduled run, account keys readable by others; text/JSON, Nagios exit codes, read-only. | M |
+| `dangling-dns` | Go | P2 | Self-audit of your own zones for dangling records (subdomain takeover prevention, complements `zonelint` which only sees targets inside the zone): CNAMEs to cloud endpoints that no longer exist (NXDOMAIN target, provider "no such bucket/app/site" signatures for S3, Azure, GitHub Pages, Heroku, Fastly, ...), A/AAAA records pointing to cloud address space no longer allocated to you (cloud prefix lists vs an inventory of your elastic IPs), NS delegations to providers where the zone is no longer hosted (lame / REFUSED), MX to vanished hosts; names from a zone file, AXFR or `ct-watch --save`; read-only DNS and HTTPS HEAD probes. | M |
+| `schannel-audit` | PowerShell | P2 | TLS configuration of Windows servers over WinRM (read-only): SCHANNEL protocol and cipher registry keys (SSL 3.0, TLS 1.0/1.1 still enabled, RC4, 3DES, NULL), cipher suite order (GPO vs local `Get-TlsCipherSuite`), TLS 1.3 status on Server 2022+, .NET `SchUseStrongCrypto`/`SystemDefaultTlsVersions` for 2.0/4.x (applications silently stuck on TLS 1.0), WinHTTP default secure protocols, RDP security layer and NLA, differences between members of a farm; text/JSON/CSV and Nagios exit codes, offline analysis of exported registry data. Complements `tlsaudit` (what clients see) and `cert-inventory` (the certificates). | M |
 
 ## Done
 
@@ -90,6 +92,7 @@ in table order).
 | 13 | [`bgp-sanity`](tools/bgp-sanity/) | Python | 0.1.0 | 2026-12-02 |
 | 14 | [`mail-dns-audit`](tools/mail-dns-audit/) | Go | 0.1.0 | 2026-12-04 |
 | 15 | [`ssh-hostkey-audit`](tools/ssh-hostkey-audit/) | Go | 0.1.0 | 2026-12-09 |
+| 16 | [`ct-watch`](tools/ct-watch/) | Go | 0.1.0 | 2026-12-11 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -203,6 +206,16 @@ against known_hosts (hashed, `@cert-authority`, `@revoked`) or a JSON
 baseline, keys shared between hosts and different keys behind one name;
 known_hosts writer. Implements curve25519, NIST ECDH and MODP groups
 1/14/16/18 on the Go standard library.
+
+`ct-watch` — Certificate Transparency watch for your own domains (crt.sh
+and/or Cert Spotter, or offline files): unexpected issuers against an
+allow-list or CAA identities, issuers not authorised by current CAA
+records (RFC 8659), domains without CAA with suggested records, names
+outside the inventory, validity above the CA/B Forum maximum (SC-081
+schedule), certificates not served by any endpoint of a tlsaudit report
+(renewals and recent issuances excepted), new issuances since the last
+run via a state file. Reuses mail-dns-audit's DNS code (copied) with a
+CAA record type.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

@@ -7,6 +7,65 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-11
+
+### Added
+
+- **ct-watch 0.1.0** (Go, standard library only): Certificate Transparency
+  watch for your own domains.
+  - Sources: crt.sh JSON interface (domain and `%.domain` queries,
+    `exclude=expired`, `deduplicate=Y`) and the SSLMate Cert Spotter API v1
+    (paged with `after=`, `cert_der` and issuer CAA identities expanded,
+    optional API key from `CERTSPOTTER_API_TOKEN` or a file), alone or
+    together; offline input from crt.sh/Cert Spotter JSON, PEM
+    (pre)certificates or a `--save` file. Precertificates, certificates and
+    the same issuance seen by both sources are merged on the serial number.
+    Per-request timeout, bounded retries with backoff on network errors,
+    429 and 5xx (`Retry-After` honoured), response size cap.
+  - Checks: issuer allow-list by name or `caa:<domain>` (CRITICAL); CAA
+    authorisation under the current records (RFC 8659 tree climbing,
+    `issuewild`, unknown critical tags, `;`, CNAMEs followed) with a
+    built-in issuer -> CAA identity table extensible from the policy;
+    domains without CAA, with records suggested from the CAs in use; names
+    outside `expected_names` (`*.` one label, `**.` any depth) and foreign
+    names; validity above the CA/B Forum maximum for the issuance date
+    (398/200/100/47 days, SC-31 and SC-081); certificates for names audited
+    by tlsaudit that no endpoint serves (renewed and recent ones excepted,
+    unreachable endpoints out of scope); revocations reported by Cert
+    Spotter.
+  - `--state` remembers seen certificates (mode 0600, atomic, pruned 30
+    days after expiry); first run and newly added domains are baselines;
+    `--only-new` and `--new-severity` for cron alerting; the state is not
+    updated when a source failed.
+  - JSON policy file with unknown keys rejected, `--since`, `--ignore`,
+    text and JSON output with sanitised CT content, exit codes 0/1/2/3.
+  - Unit tests against local HTTP servers and generated (pre)certificates,
+    RFC 8659 evaluation tables, end-to-end CLI runs including CAA through
+    the real stub resolver against a loopback DNS server. DNS wire code
+    copied from mail-dns-audit with a new CAA record type.
+
+### Fixed
+
+- **syslog-triage 0.1.1**: `--update-model` on logs older than
+  `--model-max-age` (90 days by default) saved an empty model, because the
+  pattern age was measured from the wall clock: building a model from an
+  archive reported every pattern as new on the next run. The age is now
+  measured from the newest message known to the model (capped at the
+  current time).
+- **syslog-triage 0.1.1**: the same file given twice (or through a link)
+  was read twice, doubling every count and faking spikes; it is now read
+  once with a note on stderr.
+- **syslog-triage 0.1.1**: model files with out-of-range parameters
+  (`max_children` < 2, `depth` > 32) or trailing data (truncated or
+  concatenated files) were accepted; they are now rejected as invalid.
+- **syslog-triage 0.1.1**: day durations accepted `NaN`, infinities and
+  values that overflow; they are now rejected explicitly (at most 36,500
+  days).
+
+### Changed
+
+- **sysnet-presence 0.1.9**: describes ct-watch.
+
 ## 2026-12-09
 
 ### Added
