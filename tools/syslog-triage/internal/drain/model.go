@@ -45,14 +45,18 @@ func LoadModel(r io.Reader) (m *Miner, appSplit bool, err error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, false, fmt.Errorf("invalid model: %w", err)
 	}
+	if dec.More() {
+		return nil, false, errors.New("invalid model: trailing data after the model (truncated or concatenated file?)")
+	}
 	if f.Format != modelFormat {
 		return nil, false, errors.New("invalid model: not a syslog-triage model file")
 	}
 	if f.Version != ModelVersion {
 		return nil, false, fmt.Errorf("unsupported model version %d (expected %d)", f.Version, ModelVersion)
 	}
-	if f.Params.Sim < 0 || f.Params.Sim > 1 || f.Params.Depth < 3 {
-		return nil, false, errors.New("invalid model: bad parameters")
+	// Same bounds as the command-line flags.
+	if f.Params.Sim < 0 || f.Params.Sim > 1 || f.Params.Depth < 3 || f.Params.Depth > 32 || f.Params.MaxChildren < 2 {
+		return nil, false, fmt.Errorf("invalid model: bad parameters (sim %g, depth %d, max_children %d)", f.Params.Sim, f.Params.Depth, f.Params.MaxChildren)
 	}
 	m = New(f.Params)
 	seen := map[int]bool{}
@@ -93,12 +97,17 @@ func LoadModelFile(path string) (*Miner, bool, error) {
 }
 
 // SaveModel writes the miner state. Clusters whose last occurrence is
-// older than maxAge before now are dropped (maxAge <= 0 keeps everything).
+// older than maxAge are dropped (maxAge <= 0 keeps everything). The age is
+// measured from the newest message known to the model (capped at now), not
+// from the wall clock: a model built from archived logs older than maxAge
+// must not come out empty, and patterns still age out relative to the data
+// actually fed to the model.
 func (m *Miner) SaveModel(w io.Writer, appSplit bool, now time.Time, maxAge time.Duration) error {
 	f := modelFile{Format: modelFormat, Version: ModelVersion, Updated: now.UTC(), Params: m.P,
 		AppSplit: appSplit, NextID: m.nextID, Clusters: []modelCluster{}}
+	ref := m.newest(now)
 	for _, c := range m.clusters {
-		if maxAge > 0 && !c.LastSeen.IsZero() && now.Sub(c.LastSeen) > maxAge {
+		if maxAge > 0 && !c.LastSeen.IsZero() && ref.Sub(c.LastSeen) > maxAge {
 			continue
 		}
 		f.Clusters = append(f.Clusters, modelCluster{ID: c.ID, Key: c.Key, Tokens: c.Tokens, Path: c.Path,
@@ -109,6 +118,22 @@ func (m *Miner) SaveModel(w io.Writer, appSplit bool, now time.Time, maxAge time
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", " ")
 	return enc.Encode(f)
+}
+
+// newest returns the latest LastSeen among the clusters, capped at now
+// (timestamps in the future, e.g. from a skewed clock, do not count); now
+// when no cluster has a timestamp.
+func (m *Miner) newest(now time.Time) time.Time {
+	var latest time.Time
+	for _, c := range m.clusters {
+		if c.LastSeen.After(latest) && !c.LastSeen.After(now) {
+			latest = c.LastSeen
+		}
+	}
+	if latest.IsZero() {
+		return now
+	}
+	return latest
 }
 
 // SaveModelFile writes the model atomically (temporary file + rename) with

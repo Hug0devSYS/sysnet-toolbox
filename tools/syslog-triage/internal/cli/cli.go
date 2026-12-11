@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"regexp"
@@ -20,7 +21,7 @@ import (
 )
 
 // Version is overridden at build time with -ldflags "-X .../cli.Version=x.y.z".
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Exit codes (Nagios/Icinga compatible).
 const (
@@ -100,12 +101,17 @@ type stringList []string
 func (s *stringList) String() string     { return strings.Join(*s, ",") }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
 
-// ParseDuration is time.ParseDuration with a "d" (24h) unit.
+// maxDays bounds day durations (about 100 years) so that the conversion
+// to time.Duration cannot overflow.
+const maxDays = 36500
+
+// ParseDuration is time.ParseDuration with a "d" (24h) unit. NaN,
+// infinities and day counts that would overflow are rejected.
 func ParseDuration(s string) (time.Duration, error) {
 	s = strings.TrimSpace(s)
 	if strings.HasSuffix(s, "d") {
 		n, err := strconv.ParseFloat(strings.TrimSuffix(s, "d"), 64)
-		if err != nil {
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || math.Abs(n) > maxDays {
 			return 0, fmt.Errorf("invalid duration %q", s)
 		}
 		return time.Duration(n * float64(24*time.Hour)), nil
@@ -398,6 +404,7 @@ func Run(args []string, env Env) int {
 	if nStdin > 1 {
 		return usageErr(env, "stdin (-) given more than once")
 	}
+	files = dedupeFiles(files, env.Stderr)
 
 	// Miner: from the model file when it exists.
 	params := drain.Params{Depth: cfg.depth, Sim: cfg.sim, MaxChildren: cfg.maxChildren}
@@ -473,6 +480,30 @@ func Run(args []string, env Env) int {
 		writeText(env.Stdout, res, cfg, truncated)
 	}
 	return code
+}
+
+// dedupeFiles drops files given more than once (same path, or another
+// path to the same file through a link): reading them twice would double
+// every count and fake spikes.
+func dedupeFiles(files []string, warn io.Writer) []string {
+	var out []string
+	var seen []os.FileInfo
+next:
+	for _, f := range files {
+		if f != "-" {
+			if st, err := os.Stat(f); err == nil {
+				for _, s := range seen {
+					if os.SameFile(s, st) {
+						fmt.Fprintf(warn, "syslog-triage: note: %s given more than once, read once\n", f)
+						continue next
+					}
+				}
+				seen = append(seen, st)
+			}
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // SortPatternsAndTrim orders the pattern list and keeps the first top.

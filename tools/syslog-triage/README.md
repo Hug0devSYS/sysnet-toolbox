@@ -73,7 +73,7 @@ Flags may appear before or after the files. Main flags:
 | `--no-app-split` | | cluster all programs together |
 | `--model FILE` | | known patterns; anything else is **new** |
 | `--update-model` | | write the updated model back (created on the first run, mode 0600, atomic) |
-| `--model-max-age` | `90d` | forget patterns not seen for that long when saving |
+| `--model-max-age` | `90d` | forget patterns not seen for that long (measured from the newest message in the model) when saving |
 | `--bucket` | `5m` | time bucket |
 | `--window`, `--min-baseline` | `24`, `6` | baseline buckets, and history required before evaluating a bucket |
 | `--threshold` | `5` | spike if count > median + threshold × robust sigma ... |
@@ -163,6 +163,13 @@ clustering parameters (`--sim`, `--depth`, `--max-children`,
 representative period first (for example a week of logs) so that normal
 patterns are known. Delete the file to start over.
 
+`--model-max-age` is measured from the newest message the model has seen
+(never later than the current time), not from the wall clock: a model
+built from archived logs keeps its patterns, and patterns still age out
+when the logs fed to the model no longer contain them. The model file is
+validated on load (parameters within the flag bounds, no trailing data
+from a truncated or concatenated file).
+
 ## Exit codes
 
 | Code | Status | Meaning |
@@ -183,6 +190,10 @@ patterns are known. Delete the file to start over.
 - RFC 3164 has no year and usually no time zone: use `--tz` and, for old
   files whose modification time is misleading, `--year`.
 - Does not listen on the network: feed it files, stdin or the journal.
+- A file given twice (same path, or a link to the same file) is read
+  once, with a note on stderr, so that counts are not doubled. Rotated
+  copies of the same lines under different files (`syslog.1` and an
+  uncompressed duplicate) are not detected.
 - Spike detection needs history: a bucket is evaluated only after
   `--min-baseline` buckets, so analyse a window several times longer than
   the period you care about (for example `--since -6h --recent 15m`).
@@ -194,6 +205,8 @@ patterns are known. Delete the file to start over.
   or host names).
 - Control characters in log messages are replaced before printing, so a
   hostile log line cannot inject terminal escape sequences.
+- Durations are bounded (at most 36,500 days; NaN and infinities are
+  rejected) so that no option can overflow a time computation.
 - Lines longer than 64 KiB are truncated; the time series is capped
   (500,000 buckets) so a bogus timestamp cannot exhaust memory.
 - `journalctl` is run without a shell, with a timeout (`--timeout`).

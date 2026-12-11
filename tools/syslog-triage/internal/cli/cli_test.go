@@ -266,10 +266,67 @@ func TestParseTimeAndDuration(t *testing.T) {
 	if d, err := ParseDuration("1.5d"); err != nil || d != 36*time.Hour {
 		t.Errorf("1.5d: %v %v", d, err)
 	}
-	if _, err := ParseDuration("xd"); err == nil {
-		t.Error("xd accepted")
+	for _, bad := range []string{"xd", "NaNd", "Infd", "-Infd", "1e9d", "36501d"} {
+		if _, err := ParseDuration(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	if d, err := ParseDuration("36500d"); err != nil || d <= 0 {
+		t.Errorf("36500d: %v %v", d, err)
 	}
 	if group(1234567) != "1,234,567" || group(-1000) != "-1,000" || group(12) != "12" {
 		t.Error("group")
 	}
+}
+
+func TestSameFileReadOnce(t *testing.T) {
+	p := sample(t, false)
+	link := p + ".link"
+	if err := os.Symlink(p, link); err != nil {
+		t.Skip(err)
+	}
+	_, once, _ := run(t, "", "--json", p)
+	code, twice, stderr := run(t, "", "--json", p, link, p)
+	if code == ExitUnknown || !strings.Contains(stderr, "given more than once") {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	var a, b summaryOnly
+	json.Unmarshal([]byte(once), &a)
+	json.Unmarshal([]byte(twice), &b)
+	if a.Summary.Messages == 0 || a.Summary.Messages != b.Summary.Messages {
+		t.Fatalf("messages once %d, with duplicates %d", a.Summary.Messages, b.Summary.Messages)
+	}
+}
+
+// Building a model from archived logs and reusing it: known patterns stay
+// known (regression: the model was pruned against the wall clock).
+func TestModelFromArchive(t *testing.T) {
+	p := sample(t, false) // messages of 2026-11-13
+	model := filepath.Join(t.TempDir(), "m.json")
+	var out, errb bytes.Buffer
+	later := now.AddDate(1, 0, 0)
+	env := Env{Stdout: &out, Stderr: &errb, Stdin: strings.NewReader(""), Now: func() time.Time { return later }}
+	if code := Run([]string{"--model", model, "--update-model", "--year", "2026", p}, env); code == ExitUnknown {
+		t.Fatalf("create: %s", errb.String())
+	}
+	out.Reset()
+	if code := Run([]string{"--model", model, "--year", "2026", "--json", p}, env); code == ExitUnknown {
+		t.Fatalf("reuse: %s", errb.String())
+	}
+	var r summaryOnly
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Summary.Patterns == 0 || r.Summary.NewPatterns != 0 || r.Summary.KnownPatterns != r.Summary.Patterns {
+		t.Fatalf("archived patterns reported as new: %+v", r.Summary)
+	}
+}
+
+type summaryOnly struct {
+	Summary struct {
+		Messages      int64 `json:"messages"`
+		Patterns      int   `json:"patterns"`
+		KnownPatterns int   `json:"known_patterns"`
+		NewPatterns   int   `json:"new_patterns"`
+	} `json:"summary"`
 }

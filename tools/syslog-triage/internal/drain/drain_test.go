@@ -162,10 +162,42 @@ func TestModelRoundTrip(t *testing.T) {
 func TestModelErrors(t *testing.T) {
 	for _, in := range []string{"", "{}", `{"format":"x","version":1}`, `{"format":"syslog-triage-model","version":9}`,
 		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":2,"max_children":10}}`,
-		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":0.4,"max_children":10},"clusters":[{"id":1},{"id":1}]}`} {
+		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":0.4,"max_children":10},"clusters":[{"id":1},{"id":1}]}`,
+		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":0.4,"max_children":0}}`,
+		`{"format":"syslog-triage-model","version":1,"params":{"depth":4000,"sim":0.4,"max_children":10}}`,
+		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":0.4,"max_children":10}} {"x":1}`,
+		`{"format":"syslog-triage-model","version":1,"params":{"depth":4,"sim":0.4,"max_children":10}} trailing`} {
 		if _, _, err := LoadModel(strings.NewReader(in)); err == nil {
 			t.Errorf("accepted %q", in)
 		}
+	}
+}
+
+// A model built from archived logs older than --model-max-age must keep
+// its patterns: the age is measured from the newest message, not from the
+// wall clock (regression: 0.1.0 saved an empty model).
+func TestModelMaxAgeRelativeToData(t *testing.T) {
+	m := New(DefaultParams())
+	archive := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
+	m.Add("sshd", mask.Tokens("Accepted publickey for root", 0), archive)
+	m.Add("cron", mask.Tokens("job finished", 0), archive.AddDate(0, -4, 0))
+	// A clock-skewed message from the future does not move the reference.
+	m.Add("ntpd", mask.Tokens("time stepped", 0), time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+	var buf bytes.Buffer
+	if err := m.SaveModel(&buf, true, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), 90*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	m2, _, err := LoadModel(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, c := range m2.Clusters() {
+		keys = append(keys, c.Key)
+	}
+	got := strings.Join(keys, ",")
+	if !strings.Contains(got, "sshd") || strings.Contains(got, "cron") || !strings.Contains(got, "ntpd") {
+		t.Fatalf("kept %v: want sshd (newest data) and ntpd (future, never aged), not cron (4 months older)", keys)
 	}
 }
 
