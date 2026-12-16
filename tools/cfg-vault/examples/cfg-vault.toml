@@ -1,0 +1,53 @@
+# cfg-vault inventory. Relative paths are relative to this file.
+# No secret belongs here: they are read from the environment or from files
+# that only their owner can read.
+
+[vault]
+path = "/var/lib/cfg-vault"
+redact = "remove"                 # remove | fingerprint | none
+# fingerprint_key_file = "/etc/cfg-vault/fingerprint.key"
+workers = 8
+max_shrink_percent = 50           # refuse a configuration that lost more lines than this
+auth_failure_limit = 3            # stop using a credential refused this many times in a row
+# devices_csv = "devices.csv"     # name,host,platform,group,... (for example a NetBox export)
+# redact_patterns = ['^event manager environment pw (?P<s>\S+)']
+# ignore_lines = ['^! Serial number:']
+
+# Values shared by every device; [groups.NAME] then the device override them.
+[defaults]
+username = "backup"
+known_hosts = "/etc/cfg-vault/known_hosts"
+key_file = "/etc/cfg-vault/id_ed25519"
+timeout = 60
+
+[groups.core]
+platform = "cisco_xe"
+
+# Password + enable secret: needs netmiko.
+[groups.legacy]
+platform = "cisco_ios"
+transport = "netmiko"
+password_env = "CFG_VAULT_PASSWORD"
+enable_env = "CFG_VAULT_ENABLE"
+
+[[devices]]
+name = "core1"
+host = "192.0.2.1"
+group = "core"
+
+[[devices]]
+name = "sw-old-1"
+host = "192.0.2.50"
+group = "legacy"
+
+[[devices]]
+name = "edge-mx1"
+host = "192.0.2.2"
+platform = "juniper_junos"
+
+# The configuration is pushed by the device or another tool (TFTP, SCP, API).
+[[devices]]
+name = "fw1"
+platform = "fortinet"
+transport = "file"
+source = "/srv/scp/fw1.conf"
