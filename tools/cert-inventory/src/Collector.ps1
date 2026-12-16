@@ -25,7 +25,7 @@ param(
 
 Set-StrictMode -Version 2.0
 
-$script:CollectorVersion = '0.1.0'
+$script:CollectorVersion = '0.1.1'
 
 # ---------------------------------------------------------------------------
 # Minimal DER reader (definite lengths only, which is all DER allows).

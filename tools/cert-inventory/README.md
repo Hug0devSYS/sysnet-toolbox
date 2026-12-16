@@ -29,6 +29,7 @@ stores **and** the bindings, so it can tell these cases apart:
 | Store or binding source not readable on a host | `COLLECTION_PARTIAL` | warning |
 | Host unreachable (WinRM, authentication, timeout) | `HOST_FAILED` | unknown |
 | Offline collection older than `-MaxCollectionAgeDays` | `STALE_COLLECTION` | warning |
+| Several collections of the same host in `-InputPath` (the newest is used) | `COLLECTION_SUPERSEDED` | info |
 
 A renewal is a certificate in the same store with the same subject (and the
 same ADCS template when both carry one), a private key, valid now and
@@ -124,7 +125,7 @@ pwsh ./cert-inventory.ps1 -InputPath /mnt/certs -CsvPath inventory.csv
 ### Sample output
 
 ```
-cert-inventory 0.1.0: CRITICAL - 3 host(s), 0 failed, 6 certificate(s); 2 critical, 5 warning, 0 unknown, 1 info
+cert-inventory 0.1.1: CRITICAL - 3 host(s), 0 failed, 6 certificate(s); 2 critical, 5 warning, 0 unknown, 1 info
 
 app02.corp.example.com  (Microsoft Windows Server 2022 Datacenter, collected 2026-11-18T17:07:45Z)
   CRITICAL BINDING_CERT_MISSING   http.sys 0.0.0.0:8443 references certificate 9999AAAABBBBCCCCDDDDEEEEFFFF000011112222, which is not in the MY store

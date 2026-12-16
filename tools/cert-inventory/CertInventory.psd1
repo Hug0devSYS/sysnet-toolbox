@@ -1,6 +1,6 @@
 @{
     RootModule           = 'src/CertInventory.psm1'
-    ModuleVersion        = '0.1.0'
+    ModuleVersion        = '0.1.1'
     GUID                 = '3f6f0f55-7d0e-4c1b-9a43-5f2a0c9e8b71'
     Author               = 'Hug0devSYS'
     CompanyName          = 'Hug0devSYS'

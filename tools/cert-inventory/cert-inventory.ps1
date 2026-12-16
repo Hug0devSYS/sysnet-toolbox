@@ -178,7 +178,9 @@ function Write-Out {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [string] $Path)
     if ($Path) {
         $enc = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText([System.IO.Path]::GetFullPath($Path), $Text + [Environment]::NewLine, $enc)
+        # .NET resolves relative paths against the process directory, which Set-Location does not change.
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+        [System.IO.File]::WriteAllText($full, $Text + [Environment]::NewLine, $enc)
     }
     else {
         [Console]::Out.WriteLine($Text)

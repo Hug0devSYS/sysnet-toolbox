@@ -156,7 +156,7 @@ function New-TestHost {
         ComputerName     = $Name.Split('.')[0].ToUpperInvariant()
         Fqdn             = $Name
         CollectedAt      = [datetime]::UtcNow.AddDays(-$CollectedDaysAgo).ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-        CollectorVersion = '0.1.0'
+        CollectorVersion = '0.1.1'
         OS               = 'Microsoft Windows Server 2022 Datacenter'
         PSVersion        = '5.1.20348.2849'
         Stores           = @('My', 'WebHosting', 'Remote Desktop', 'Root', 'CA', 'TrustedPeople', 'TrustedPublisher')

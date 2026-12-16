@@ -240,7 +240,7 @@ Describe 'Invoke-CertCollection' {
         @($r.Errors).Count | Should -Be 1
         $r.Errors[0] | Should -Match '^store CA: '
         $r.OS | Should -Be 'Microsoft Windows Server 2022 Standard'
-        $r.CollectorVersion | Should -Be '0.1.0'
+        $r.CollectorVersion | Should -Be '0.1.1'
         $r.Stores | Should -Be @('My', 'WebHosting', 'Root', 'CA')
     }
 

@@ -297,7 +297,7 @@ Describe 'Output' {
         $text = (Format-CertInventoryText -Report $script:report) -join "`n"
         $text | Should -Not -Match "`e"
         $text | Should -Match 'CN=evil\\x1B\[31m'
-        $text | Should -Match '^cert-inventory 0\.1\.0: CRITICAL - 1 host\(s\), 0 failed, 2 certificate\(s\)'
+        $text | Should -Match '^cert-inventory 0\.1\.1: CRITICAL - 1 host\(s\), 0 failed, 2 certificate\(s\)'
         $text | Should -Match '1 informational finding\(s\) hidden'
     }
 
@@ -344,6 +344,75 @@ Describe 'Import-CertInventoryCollection' {
         { Import-CertInventoryCollection -Path $f } | Should -Throw '*not a cert-inventory collection*'
         'not json' | Set-Content $f
         { Import-CertInventoryCollection -Path $f } | Should -Throw '*invalid JSON*'
+    }
+}
+
+Describe 'Bindings and certificates present in several stores' {
+    It 'uses the copy of the bound store, not the copy of a trusted self-signed certificate in Root' {
+        $my = New-TestRecord @{ SelfIssued = $true; NotAfterDays = 5 }
+        $root = New-TestRecord @{ Store = 'Root'; Thumbprint = $my.Thumbprint; SelfIssued = $true; HasPrivateKey = $false; NotAfterDays = 5 }
+        $h = New-TestHost -Certificates @($my, $root) -Bindings @(New-TestBinding -Thumbprint $my.Thumbprint)
+        $r = New-CertInventoryReport -Hosts @($h)
+        Get-FindingCode $r | Should -Not -Contain 'BINDING_NO_PRIVATE_KEY'
+        (Get-Finding $r 'EXPIRING').Count | Should -Be 1
+        (Get-Finding $r 'EXPIRING')[0].Store | Should -Be 'My'
+        $r.Hosts[0].Certificates[1].BoundTo.Count | Should -Be 0
+    }
+
+    It 'prefers a copy with a private key when the bound store holds none' {
+        $root = New-TestRecord @{ Store = 'Root'; HasPrivateKey = $false }
+        $my = New-TestRecord @{ Thumbprint = $root.Thumbprint }
+        $b = New-TestBinding -Thumbprint $root.Thumbprint.ToLowerInvariant() -Service 'rdp' -Endpoint 'RDP-Tcp' -Store 'Remote Desktop'
+        $r = New-CertInventoryReport -Hosts @(New-TestHost -Certificates @($root, $my) -Bindings @($b))
+        $r.ExitCode | Should -Be 0
+        $r.Hosts[0].Certificates[1].BoundTo | Should -Be @('rdp RDP-Tcp')
+    }
+
+    It 'still reports a bound certificate without a private key' {
+        $c = New-TestRecord @{ HasPrivateKey = $false }
+        $h = New-TestHost -Certificates @($c) -Bindings @(New-TestBinding -Thumbprint $c.Thumbprint)
+        Get-FindingCode (New-CertInventoryReport -Hosts @($h)) | Should -Contain 'BINDING_NO_PRIVATE_KEY'
+    }
+}
+
+Describe 'Sets of saved collections' {
+    It 'names hosts collected as localhost after themselves, so that shared keys are detected' {
+        $dir = Join-Path $TestDrive 'local'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $c = New-TestRecord
+        foreach ($n in 'web01.corp.example.com', 'web02.corp.example.com') {
+            $h = New-TestHost -Name $n -Certificates @($c)
+            $h.Target = 'localhost'
+            ConvertTo-Json -InputObject $h -Depth 8 | Set-Content (Join-Path $dir "$n.json")
+        }
+        $r = New-CertInventoryReport -Hosts @(Import-CertInventoryCollection -Path $dir)
+        ($r.Hosts.ComputerName | Sort-Object) -join ',' | Should -Be 'web01.corp.example.com,web02.corp.example.com'
+        (Get-Finding $r 'SHARED_KEY').Count | Should -Be 1
+    }
+
+    It 'keeps only the newest collection of a host' {
+        $dir = Join-Path $TestDrive 'dated'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $expired = New-TestRecord @{ NotAfterDays = -2 }
+        ConvertTo-Json -InputObject (New-TestHost -CollectedDaysAgo 3 -Certificates @($expired)) -Depth 8 | Set-Content (Join-Path $dir 'a.json')
+        ConvertTo-Json -InputObject (New-TestHost -Certificates @(New-TestRecord)) -Depth 8 | Set-Content (Join-Path $dir 'b.json')
+        ConvertTo-Json -InputObject (New-TestHost -CollectedDaysAgo 9 -Certificates @($expired)) -Depth 8 | Set-Content (Join-Path $dir 'c.json')
+        $r = New-CertInventoryReport -Hosts @(Import-CertInventoryCollection -Path $dir)
+        $r.Summary.Hosts | Should -Be 1
+        Get-FindingCode $r | Should -Be @('COLLECTION_SUPERSEDED')
+        (Get-Finding $r 'COLLECTION_SUPERSEDED')[0].Message | Should -Match '^2 older'
+        $r.ExitCode | Should -Be 0
+    }
+
+    It 'reports a damaged collection as a failed host and keeps the others' {
+        $bad = New-TestHost -Name 'bad' -Certificates @(New-TestRecord)
+        $bad.Certificates[0].NotAfter = 'garbage'
+        $good = New-TestHost -Certificates @(New-TestRecord @{ NotAfterDays = 20 })
+        $r = New-CertInventoryReport -Hosts @($bad, $good)
+        Get-FindingCode $r | Should -Be @('HOST_FAILED', 'EXPIRING')
+        $r.Summary.FailedHosts | Should -Be 1
+        $r.Summary.Hosts | Should -Be 2
+        $r.ExitCode | Should -Be 3
     }
 }
 

@@ -9,7 +9,7 @@
 
 Set-StrictMode -Version 3.0
 
-$script:ToolVersion = '0.1.0'
+$script:ToolVersion = '0.1.1'
 $script:CollectorPath = Join-Path $PSScriptRoot 'Collector.ps1'
 $script:DefaultStores = @('My', 'WebHosting', 'Remote Desktop', 'Root', 'CA', 'TrustedPeople', 'TrustedPublisher')
 # Stores whose content is trust material rather than the host's own identities.
@@ -116,6 +116,19 @@ function Test-LocalComputerName {
     }
     catch { Write-Verbose 'local FQDN unavailable' }
     return $false
+}
+
+function Get-HostLabel {
+    <# Name of a collected host in the report. 'localhost' or '.' would be the same name for every host of an offline analysis. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)] $HostData, [string] $Target)
+    if ($Target -and $Target.Trim() -notin @('.', 'localhost', '127.0.0.1', '::1')) { return $Target }
+    foreach ($p in @('Fqdn', 'ComputerName')) {
+        $v = [string](Get-PropertyValue -InputObject $HostData -Name $p)
+        if ($v) { return $v }
+    }
+    return $Target
 }
 
 function Read-ComputerList {
@@ -237,7 +250,7 @@ function Invoke-CertInventoryCollection {
         }
         try {
             $r = & $script:CollectorPath -StoreName $StoreName -InspectKeys $inspect
-            $r | Add-Member -NotePropertyName Target -NotePropertyValue $t -Force
+            $r | Add-Member -NotePropertyName Target -NotePropertyValue (Get-HostLabel -HostData $r -Target $t) -Force
             $hosts += $r
         }
         catch {
@@ -294,7 +307,8 @@ function Invoke-CertInventoryCollection {
             $failures += [pscustomobject]@{ ComputerName = $t; Error = $msg }
         }
         if ($errorsByHost.ContainsKey('(unknown host)')) {
-            Write-Warning ('unattributed remoting errors: ' + ($errorsByHost['(unknown host)'] -join ' | '))
+            # Not Write-Warning: "pwsh -File" prints warnings on stdout, in the middle of -Json output.
+            [Console]::Error.WriteLine('cert-inventory: unattributed remoting errors: ' + ($errorsByHost['(unknown host)'] -join ' | '))
         }
     }
     return [pscustomobject]@{ Hosts = $hosts; Failures = $failures }
@@ -326,15 +340,37 @@ function Import-CertInventoryCollection {
             if ($null -eq $h -or -not $h.PSObject.Properties['Certificates'] -or -not $h.PSObject.Properties['ComputerName']) {
                 throw "${f}: not a cert-inventory collection (missing ComputerName/Certificates)"
             }
-            $target = [string](Get-PropertyValue -InputObject $h -Name 'Target')
-            if (-not $target) { $target = [string](Get-PropertyValue -InputObject $h -Name 'Fqdn') }
-            if (-not $target) { $target = [string]$h.ComputerName }
+            $target = Get-HostLabel -HostData $h -Target ([string](Get-PropertyValue -InputObject $h -Name 'Target'))
             $h | Add-Member -NotePropertyName Target -NotePropertyValue $target -Force
             $h | Add-Member -NotePropertyName SourceFile -NotePropertyValue $f -Force
             $hosts += $h
         }
     }
-    return $hosts
+    return @(Select-LatestCollection -Hosts $hosts)
+}
+
+function Select-LatestCollection {
+    <# Keeps the newest collection of each host: dated files in one directory would report every certificate several times. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Hosts)
+    $latest = [ordered]@{}
+    foreach ($h in $Hosts) {
+        $date = [datetime]::MinValue
+        try {
+            $d = ConvertTo-UtcDate (Get-PropertyValue -InputObject $h -Name 'CollectedAt')
+            if ($null -ne $d) { $date = $d }
+        }
+        catch { Write-Verbose "$($h.SourceFile): $($_.Exception.Message)" }
+        $key = ([string]$h.Target).ToUpperInvariant()
+        if (-not $latest.Contains($key)) { $latest[$key] = @{ Host = $h; Date = $date; Older = 0 }; continue }
+        $e = $latest[$key]
+        $e.Older++
+        if ($date -gt $e.Date) { $e.Host = $h; $e.Date = $date }
+    }
+    foreach ($e in $latest.Values) {
+        $e.Host | Add-Member -NotePropertyName SupersededCollections -NotePropertyValue $e.Older -Force
+        $e.Host
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -380,27 +416,52 @@ function Test-WildcardMatch {
     return $false
 }
 
+function Resolve-BindingCertificate {
+    <#
+        The certificate a binding uses. The same certificate often sits in
+        several stores (a self-signed certificate copied to Root so that it is
+        trusted, without its key): the store named by the binding wins, then a
+        copy with a private key, then any copy.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Binding, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Certificates)
+    $tp = [string](Get-PropertyValue -InputObject $Binding -Name 'Thumbprint')
+    if (-not $tp) { return $null }
+    $copies = @($Certificates | Where-Object { $null -ne $_ -and [string]$_.Thumbprint -ieq $tp })
+    if ($copies.Count -eq 0) { return $null }
+    $store = [string](Get-PropertyValue -InputObject $Binding -Name 'Store')
+    if ($store) {
+        $same = @($copies | Where-Object { [string]$_.Store -ieq $store })
+        if ($same.Count -gt 0) { return $same[0] }
+    }
+    $withKey = @($copies | Where-Object { (Get-PropertyValue -InputObject $_ -Name 'HasPrivateKey') -eq $true })
+    if ($withKey.Count -gt 0) { return $withKey[0] }
+    return $copies[0]
+}
+
 function Get-NormalizedCertificate {
     <# Adds parsed dates and binding information to the collected records of one host. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)] $HostData, [Parameter(Mandatory)] [datetime] $Now)
-    $bindings = @(Get-PropertyValue -InputObject $HostData -Name 'Bindings' -Default @())
-    $byThumb = @{}
-    foreach ($b in $bindings) {
-        $tp = [string](Get-PropertyValue -InputObject $b -Name 'Thumbprint')
-        if (-not $tp) { continue }
-        $tp = $tp.ToUpperInvariant()
-        if (-not $byThumb.ContainsKey($tp)) { $byThumb[$tp] = @() }
-        $byThumb[$tp] += ('{0} {1}' -f $b.Service, $b.Endpoint)
+    $records = @(Get-PropertyValue -InputObject $HostData -Name 'Certificates' -Default @())
+    $boundTo = @{}
+    foreach ($b in @(Get-PropertyValue -InputObject $HostData -Name 'Bindings' -Default @())) {
+        if ($null -eq $b) { continue }
+        $cert = Resolve-BindingCertificate -Binding $b -Certificates $records
+        if ($null -eq $cert) { continue }
+        $key = ('{0}|{1}' -f $cert.Store, $cert.Thumbprint).ToUpperInvariant()
+        if (-not $boundTo.ContainsKey($key)) { $boundTo[$key] = @() }
+        $boundTo[$key] += ('{0} {1}' -f $b.Service, $b.Endpoint)
     }
     $out = @()
-    foreach ($c in @(Get-PropertyValue -InputObject $HostData -Name 'Certificates' -Default @())) {
+    foreach ($c in $records) {
         if ($null -eq $c) { continue }
         $tp = ([string]$c.Thumbprint).ToUpperInvariant()
         $notAfter = ConvertTo-UtcDate $c.NotAfter
         $notBefore = ConvertTo-UtcDate $c.NotBefore
         $bound = @()
-        if ($byThumb.ContainsKey($tp)) { $bound = $byThumb[$tp] }
+        $key = ('{0}|{1}' -f $c.Store, $tp).ToUpperInvariant()
+        if ($boundTo.ContainsKey($key)) { $bound = $boundTo[$key] }
         $isTrust = $script:TrustStores -contains [string]$c.Store
         $o = [ordered]@{}
         foreach ($p in $c.PSObject.Properties) {
@@ -466,6 +527,11 @@ function Get-HostFinding {
         if ($collected -and ($Now - $collected).TotalDays -gt $MaxCollectionAgeDays) {
             $f += New-Finding -ComputerName $name -Severity warning -Code 'STALE_COLLECTION' -Message ('collection is {0} days old (collected {1})' -f [int]($Now - $collected).TotalDays, (Format-UtcDate $collected))
         }
+    }
+
+    $older = [int](Get-PropertyValue -InputObject $HostData -Name 'SupersededCollections' -Default 0)
+    if ($older -gt 0) {
+        $f += New-Finding -ComputerName $name -Severity info -Code 'COLLECTION_SUPERSEDED' -Message ('{0} older collection(s) of this host ignored' -f $older)
     }
 
     $trustExpired = @{}
@@ -579,15 +645,14 @@ function Get-HostFinding {
     }
 
     # Bindings that point to nothing usable.
-    $byThumb = @{}
-    foreach ($c in $Certificates) { $byThumb[$c.Thumbprint] = $c }
     $collectedStores = @(Get-PropertyValue -InputObject $HostData -Name 'Stores' -Default $script:DefaultStores)
     foreach ($b in @(Get-PropertyValue -InputObject $HostData -Name 'Bindings' -Default @())) {
         $tp = [string](Get-PropertyValue -InputObject $b -Name 'Thumbprint')
         if (-not $tp) { continue }
         $tp = $tp.ToUpperInvariant()
         $label = '{0} {1}' -f $b.Service, $b.Endpoint
-        if (-not $byThumb.ContainsKey($tp)) {
+        $cert = Resolve-BindingCertificate -Binding $b -Certificates $Certificates
+        if ($null -eq $cert) {
             $bStore = [string](Get-PropertyValue -InputObject $b -Name 'Store')
             $storeCollected = (-not $bStore) -or (@($collectedStores | Where-Object { $_ -ieq $bStore }).Count -gt 0)
             if ($storeCollected) {
@@ -597,8 +662,8 @@ function Get-HostFinding {
                 $f += New-Finding -ComputerName $name -Severity info -Code 'BINDING_NOT_CHECKED' -Message ("$label uses certificate $tp from store '$bStore', which was not collected")
             }
         }
-        elseif (-not $byThumb[$tp].HasPrivateKey) {
-            $f += New-Finding -ComputerName $name -Severity critical -Code 'BINDING_NO_PRIVATE_KEY' -Certificate $byThumb[$tp] -Message ("$label uses a certificate without a private key")
+        elseif (-not $cert.HasPrivateKey) {
+            $f += New-Finding -ComputerName $name -Severity critical -Code 'BINDING_NO_PRIVATE_KEY' -Certificate $cert -Message ("$label uses a certificate without a private key")
         }
     }
     return $f
@@ -661,23 +726,32 @@ function New-CertInventoryReport {
     $Now = $Now.ToUniversalTime()
     $hostReports = @()
     $findings = @()
+    $failed = @($Failures | Where-Object { $null -ne $_ })
     foreach ($h in $Hosts) {
-        $certs = @(Get-NormalizedCertificate -HostData $h -Now $Now)
-        $hf = @(Get-HostFinding -HostData $h -Certificates $certs -Now $Now -WarningDays $WarningDays -CriticalDays $CriticalDays -MinRsaKeySize $MinRsaKeySize -AllowExportable $AllowExportable -MaxCollectionAgeDays $MaxCollectionAgeDays)
-        $findings += $hf
-        $hostReports += [pscustomobject][ordered]@{
-            ComputerName     = [string]$h.Target
-            NetBiosName      = [string](Get-PropertyValue -InputObject $h -Name 'ComputerName')
-            Fqdn             = [string](Get-PropertyValue -InputObject $h -Name 'Fqdn')
-            OS               = [string](Get-PropertyValue -InputObject $h -Name 'OS')
-            PSVersion        = [string](Get-PropertyValue -InputObject $h -Name 'PSVersion')
-            CollectedAt      = ConvertTo-UtcDate (Get-PropertyValue -InputObject $h -Name 'CollectedAt')
-            CollectorVersion = [string](Get-PropertyValue -InputObject $h -Name 'CollectorVersion')
-            Bindings         = @(Get-PropertyValue -InputObject $h -Name 'Bindings' -Default @())
-            Certificates     = $certs
+        try {
+            $certs = @(Get-NormalizedCertificate -HostData $h -Now $Now)
+            $hf = @(Get-HostFinding -HostData $h -Certificates $certs -Now $Now -WarningDays $WarningDays -CriticalDays $CriticalDays -MinRsaKeySize $MinRsaKeySize -AllowExportable $AllowExportable -MaxCollectionAgeDays $MaxCollectionAgeDays)
+            $hostReport = [pscustomobject][ordered]@{
+                ComputerName     = [string]$h.Target
+                NetBiosName      = [string](Get-PropertyValue -InputObject $h -Name 'ComputerName')
+                Fqdn             = [string](Get-PropertyValue -InputObject $h -Name 'Fqdn')
+                OS               = [string](Get-PropertyValue -InputObject $h -Name 'OS')
+                PSVersion        = [string](Get-PropertyValue -InputObject $h -Name 'PSVersion')
+                CollectedAt      = ConvertTo-UtcDate (Get-PropertyValue -InputObject $h -Name 'CollectedAt')
+                CollectorVersion = [string](Get-PropertyValue -InputObject $h -Name 'CollectorVersion')
+                Bindings         = @(Get-PropertyValue -InputObject $h -Name 'Bindings' -Default @())
+                Certificates     = $certs
+            }
         }
+        catch {
+            # One damaged collection must not hide the findings of the other hosts.
+            $failed += [pscustomobject]@{ ComputerName = [string]$h.Target; Error = "invalid collection: $($_.Exception.Message)" }
+            continue
+        }
+        $findings += $hf
+        $hostReports += $hostReport
     }
-    foreach ($x in $Failures) {
+    foreach ($x in $failed) {
         $findings += New-Finding -ComputerName ([string]$x.ComputerName) -Severity unknown -Code 'HOST_FAILED' -Message ([string]$x.Error)
     }
     $findings += @(Get-FleetFinding -HostReports $hostReports)
@@ -698,7 +772,7 @@ function New-CertInventoryReport {
     $templateList = @($templates.Keys | Sort-Object | ForEach-Object { [pscustomobject]@{ Template = $_; Count = $templates[$_] } })
     $certCount = 0
     foreach ($hr in $hostReports) { $certCount += $hr.Certificates.Count }
-    $exit = Get-ReportExitCode -Findings $findings -FailedHosts @($Failures).Count
+    $exit = Get-ReportExitCode -Findings $findings -FailedHosts $failed.Count
 
     return [pscustomobject][ordered]@{
         Tool        = 'cert-inventory'
@@ -706,8 +780,8 @@ function New-CertInventoryReport {
         GeneratedAt = $Now
         Parameters  = [pscustomobject]@{ WarningDays = $WarningDays; CriticalDays = $CriticalDays; MinRsaKeySize = $MinRsaKeySize; AllowExportable = @($AllowExportable | Where-Object { $_ }) }
         Summary     = [pscustomobject][ordered]@{
-            Hosts        = $hostReports.Count + @($Failures).Count
-            FailedHosts  = @($Failures).Count
+            Hosts        = $hostReports.Count + $failed.Count
+            FailedHosts  = $failed.Count
             Certificates = $certCount
             Critical     = $count.critical
             Warning      = $count.warning

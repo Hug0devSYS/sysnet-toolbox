@@ -21,14 +21,14 @@ Describe 'cert-inventory.ps1 command line' {
     It 'prints its version' {
         $r = Invoke-Cli -Arguments @('-Version')
         $r.ExitCode | Should -Be 0
-        $r.Output | Should -Match '^cert-inventory 0\.1\.0'
+        $r.Output | Should -Match '^cert-inventory 0\.1\.1'
     }
 
     It 'exits 0 with a clean text report' {
         $p = Save-Collection 'ok.json' @(New-TestHost -Certificates @(New-TestRecord))
         $r = Invoke-Cli -Arguments @('-InputPath', $p)
         $r.ExitCode | Should -Be 0
-        $r.Output | Should -Match 'cert-inventory 0\.1\.0: OK - 1 host\(s\)'
+        $r.Output | Should -Match 'cert-inventory 0\.1\.1: OK - 1 host\(s\)'
         $r.Output | Should -Match 'No findings\.'
     }
 
@@ -69,6 +69,15 @@ Describe 'cert-inventory.ps1 command line' {
         $r.Output | Should -Match '^cert-inventory: '
         $c = Save-Collection 'x.json' @(New-TestHost)
         (Invoke-Cli -Arguments @('-InputPath', $c, '-WarningDays', '5', '-CriticalDays', '10')).ExitCode | Should -Be 3
+    }
+
+    It 'resolves a relative -OutFile against the current PowerShell location' {
+        $p = Save-Collection 'rel.json' @(New-TestHost -Certificates @(New-TestRecord))
+        $dir = Join-Path $TestDrive 'elsewhere'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $cmd = "Set-Location -LiteralPath '$dir'; & '$script:Cli' -InputPath '$p' -OutFile report.txt"
+        & $script:Pwsh -NoProfile -NonInteractive -Command $cmd | Out-Null
+        Test-Path -LiteralPath (Join-Path $dir 'report.txt') | Should -BeTrue
     }
 
     It 'shows help through Get-Help' {
