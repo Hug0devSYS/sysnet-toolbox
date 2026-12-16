@@ -38,6 +38,7 @@ TOOLS = {
     "mail-dns-audit": "Mail DNS audit",
     "ssh-hostkey-audit": "SSH host key audit",
     "ct-watch": "Certificate Transparency watch",
+    "cfg-vault": "Network configuration backup",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
