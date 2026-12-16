@@ -29,7 +29,8 @@ MODES = ("mask", "presence", "show")
 # keyword in front of them: crypt(3) MD5/SHA, Cisco type 8/9, Junos $9$.
 CRYPT_RE = re.compile(r'"?\$(?:1|5|6|7|8|9|14|y|2[aby]?)\$[^\s";]+"?')
 
-_T = r"(?:[0-9]\s+)?"  # optional Cisco encryption type digit
+# Words between the keyword and the value: encryption type, privilege level...
+_T = r"(?:(?:level\s+\d+|encrypted|clear|text|hmac-\S+|sha512|0|4|5|6|7|8a?|9|10)\s+)*"
 CISCO_PATTERNS: Tuple[re.Pattern, ...] = tuple(
     re.compile(p)
     for p in (
@@ -45,10 +46,16 @@ CISCO_PATTERNS: Tuple[re.Pattern, ...] = tuple(
         + _T
         + r"(?P<s>\S+)",
         r"^snmp-server community\s+(?P<s>\S+)",
-        r"^snmp-server host\s+\S+(?:\s+(?:informs|traps))?(?:\s+version\s+(?:1|2c|3\s+\w+))?\s+(?P<s>\S+)",
+        r"^snmp-server host\s.*\scommunity\s+" + _T + r"(?P<s>\S+)",
+        r"^snmp-server host\s+\S+"
+        r"(?:\s+(?:vrf\s+\S+|informs?|traps?|version\s+(?:1|2c|3\s+\w+)|source-interface\s+\S+|udp-port\s+\d+))*"
+        r"\s+(?!(?:vrf|use-vrf|filter-vrf|version|traps?|informs?|source-interface|udp-port)\b)(?P<s>\S+)",
         r"\bauth\s+(?:md5|sha\S*)\s+(?P<s>\S+)",
-        r"\bpriv\s+(?:des\S*|3des|aes(?:\s+\d+)?)\s+(?P<s>\S+)",
-        r"\bmd5\s+" + _T + r"(?P<s>\S+)",
+        r"\bpriv\s+(?:des\S*|3des|aes\S*(?:\s+(?:128|192|256))?)\s+(?P<s>\S+)",
+        r"\b(?:server-key|key-octet-string|set-key\s+ascii)\s+" + _T + r"(?P<s>\S+)",
+        r"^(?:standby|vrrp|glbp)\b.*\bauthentication\s+(?:text\s+)?(?!md5\b|mode\b)(?P<s>\S+)",
+        r"\bauthentication mode hmac-\S+\s+" + _T + r"(?P<s>\S+)",
+        r"\bmd5\s+(?!key-string\b|key-chain\b|keychain\b)" + _T + r"(?P<s>\S+)",
         r"(?<!ntp )\bauthentication-key\s+" + _T + r"(?P<s>\S+)",
         r"\bwpa-psk\s+ascii\s+" + _T + r"(?P<s>\S+)",
     )
@@ -56,7 +63,7 @@ CISCO_PATTERNS: Tuple[re.Pattern, ...] = tuple(
 
 # Cheap pre-check: a line without any of these words cannot hold a secret
 # recognised by CISCO_PATTERNS or CRYPT_RE.
-PREFILTER_RE = re.compile(r"secret|passw|key|communit|snmp-server host|\bauth\b|\bpriv\b|md5|psk|\$")
+PREFILTER_RE = re.compile(r"secret|passw|key|communit|snmp-server host|\bauth|\bpriv\b|md5|psk|\$")
 MASKED_RE = re.compile(r"<secret(?::[0-9a-f]{8})?>")
 
 # Junos: the token *following* one of these keywords is a secret.

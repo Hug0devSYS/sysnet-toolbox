@@ -1,10 +1,12 @@
 import re
 
+import pytest
 from conftest import read_fixture
 
 from netcfg_diff import cisco
 from netcfg_diff.cli import diff_configs
 from netcfg_diff.loader import detect, load
+from netcfg_diff.masking import Masker
 from netcfg_diff.render import render_text
 
 
@@ -195,3 +197,39 @@ def test_detection():
     assert detect(read_fixture("junos_new.set")) == "junos"
     assert detect(read_fixture("fortios_old.conf")) == "fortios"
     assert detect("") == "ios"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "enable password level 10 7 LEAK",
+        "neighbor PEERS password encrypted LEAK",
+        "password clear LEAK",
+        "snmp-server host 192.0.2.1 vrf MGMT version 2c LEAK",
+        "snmp-server host 192.0.2.1 traps version 2c LEAK udp-port 163",
+        "snmp-server host inside 192.0.2.1 community LEAK version 2c",
+        "snmp-server user u g v3 auth sha LEAK priv aes-128 LEAK",
+        "client 192.0.2.1 server-key 7 LEAK",
+        "key-octet-string 7 LEAK cryptographic-algorithm AES_256_CMAC",
+        "standby 1 authentication LEAK",
+        "vrrp 1 authentication text LEAK",
+        "standby 1 authentication md5 key-string 7 LEAK",
+        "authentication mode hmac-sha-256 LEAK",
+    ],
+)
+def test_secrets_behind_qualifiers_are_masked(line):
+    assert "LEAK" not in Masker("presence").line(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "snmp-server host 192.0.2.1 use-vrf management",
+        "standby 1 authentication md5 key-chain HSRP",
+        "ip ospf authentication message-digest",
+        "ntp authentication-key 1 trusted",
+        "aaa authentication login default group tacacs+ local",
+    ],
+)
+def test_public_lines_are_not_masked(line):
+    assert Masker("presence").line(line) == line
