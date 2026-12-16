@@ -7,6 +7,67 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-16
+
+### Added
+
+- **cfg-vault 0.1.0** (Python, no dependency on Python >= 3.11, Netmiko
+  optional): backup of network device configurations into a git repository,
+  without their secrets.
+  - Transports: OpenSSH exec channel (keys, agent, `ssh_config`), Netmiko
+    (passwords, enable, ASA) and files delivered by other tools. Host keys
+    are always verified. Netmiko on FortiOS is refused unless
+    `allow_console_change` is set, because it writes `config system console`.
+  - Platforms: Cisco IOS, IOS-XE, NX-OS, IOS-XR and ASA, Arista EOS, Junos,
+    FortiOS, RouterOS, VyOS, and `generic` with custom commands.
+  - Redaction before anything is written, per platform syntax, plus hashes,
+    PEM private keys, URL credentials and the login secrets of the run;
+    `remove`, `fingerprint` (HMAC-SHA256 with an external key, FortiOS `ENC`
+    values excluded) or `none`; custom patterns; `cfg-vault redact FILE`.
+  - Incomplete captures (CLI error, missing end marker, unbalanced Junos
+    braces, too few lines) and configurations that lost most of their lines
+    never replace a good version. Volatile lines are dropped.
+  - A credential refused by several devices before it ever worked is not
+    tried on the others, whatever the number of workers.
+  - One commit per run, limited to the paths written; `--dry-run`, `--diff`,
+    `--prune`, `--push`, `--json`; run lock; `status` reports the age of the
+    last successful backup as a Nagios plugin with perfdata.
+  - 219 tests, and `lab/sshd-lab.sh` running both transports against a real
+    OpenSSH server with an imitated IOS CLI.
+
+### Security
+
+- **netcfg-diff 0.1.3**: some secrets were printed in clear although they
+  are documented as masked: `enable password level N ...`, `password
+  encrypted|clear ...` (IOS-XR), the community of `snmp-server host` with
+  `vrf` or `udp-port` (and of ASA hosts), the privacy key of `priv aes-128`,
+  RADIUS `server-key`, MACsec `key-octet-string`, HSRP/VRRP/GLBP plain-text
+  authentication and EIGRP `hmac-sha-256` passwords. Review diffs shared
+  outside your team with earlier versions.
+
+### Fixed
+
+- **cert-inventory 0.1.1**: a self-signed certificate bound from `My` and
+  also present, without its key, in `Root` was reported as
+  `BINDING_NO_PRIVATE_KEY` (critical) and its other findings twice. Bindings
+  are now matched with the copy of the store they name.
+- **cert-inventory 0.1.1**: collections made on each host with
+  `-CollectOnly` were all named `localhost` in the `-InputPath` report, and
+  keys shared between them were not detected. They now carry the FQDN, also
+  when read from existing files.
+- **cert-inventory 0.1.1**: several collections of one host in `-InputPath`
+  counted every certificate several times, including expired ones that had
+  been replaced; only the newest is used (`COLLECTION_SUPERSEDED`, info).
+- **cert-inventory 0.1.1**: an unreadable date in one collection aborted the
+  whole report; that host is now reported as `HOST_FAILED`.
+- **cert-inventory 0.1.1**: a relative `-OutFile` was written to the process
+  directory instead of the current PowerShell location, and unattributed
+  WinRM errors were printed in the middle of `-Json` output.
+
+### Changed
+
+- **sysnet-presence 0.1.10**: describes cfg-vault.
+
 ## 2026-12-11
 
 ### Added

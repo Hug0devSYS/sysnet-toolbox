@@ -173,6 +173,18 @@
       ],
       "result": "success",
       "notes": "ct-watch 0.1.0 built with the Go standard library only (crt.sh and Cert Spotter clients, RFC 8659 CAA evaluation, tlsaudit deployment matching, state file). gofmt/vet/test -race pass; crt.sh and api.certspotter.com are not reachable from the sandbox (egress allow-list) and UDP/53 is intercepted, so sources are tested against local HTTP servers with documented response formats and CAA against a loopback DNS server. syslog-triage maintenance (0.1.1): model no longer emptied when built from logs older than --model-max-age (age measured from the newest message), duplicate input files read once, stricter model validation, bounded day durations; regression tests; gofmt/vet/test -race pass. sysnet-presence 0.1.9: ct-watch description (required by its every-tool test); ruff and 49 pytest tests pass. New ideas: acme-renew-audit, dangling-dns, schannel-audit. Next run: new tool cfg-vault (P2, next in table order) + maintenance of cert-inventory (oldest, 2026-11-18, never maintained)."
+    },
+    {
+      "date": "2026-12-16",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "cfg-vault",
+        "cert-inventory",
+        "netcfg-diff",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "cfg-vault 0.1.0 (P2, next in table order): ruff clean, 219 pytest tests pass on Python 3.13 and 3.9; lab/sshd-lab.sh passes against real OpenSSH with real Netmiko 4.8 (exec channel and interactive shell with enable give identical files, changed host keys and wrong keys refused, no secret in git history). Platform behaviour other than the imitated IOS CLI is covered by text samples only, not by real devices. Design decisions: redaction is on by default; strict host keys without opt-out; Netmiko on FortiOS refused by default because it writes 'config system console'; no NETCONF. netcfg-diff 0.1.3: security fix found while writing cfg-vault's rules (secrets behind qualifiers printed in clear); ruff and pytest pass; its last_maintenance date is unchanged on purpose, the full pass is still due in rotation. cert-inventory maintenance (0.1.1): store-aware bindings, localhost collections, duplicate collections, damaged collections, relative -OutFile. PSGallery is unreachable from the sandbox, so Pester could not be installed: PowerShell 7.4.6 and PSScriptAnalyzer 1.23 come from GitHub releases (0 findings) and 85 tests ran under a minimal Pester stand-in; the 9 tests using Mock and the Windows ones are left to CI. sysnet-presence 0.1.10: cfg-vault description. New ideas: cfg-secrets-audit, backup-drill, stale-procs. Next run: new tool wg-audit (P2, next in table order) + maintenance of dnsdoctor (oldest, 2026-11-18)."
     }
   ],
   "tools": {
@@ -196,15 +208,15 @@
     },
     "netcfg-diff": {
       "language": "Python",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "created": "2026-10-21",
       "last_maintenance": "2026-12-04"
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-11",
+      "last_maintenance": "2026-12-16",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -233,9 +245,9 @@
     },
     "cert-inventory": {
       "language": "PowerShell",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "created": "2026-11-18",
-      "last_maintenance": "2026-11-18"
+      "last_maintenance": "2026-12-16"
     },
     "ntp-skew": {
       "language": "Go",
@@ -278,6 +290,12 @@
       "version": "0.1.0",
       "created": "2026-12-11",
       "last_maintenance": "2026-12-11"
+    },
+    "cfg-vault": {
+      "language": "Python",
+      "version": "0.1.0",
+      "created": "2026-12-16",
+      "last_maintenance": "2026-12-16"
     }
   }
 }
