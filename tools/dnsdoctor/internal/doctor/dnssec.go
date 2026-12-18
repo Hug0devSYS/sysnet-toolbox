@@ -109,7 +109,8 @@ func (d *Doctor) validateChain(ctx context.Context, rep *Report, res *walkResult
 	}
 	now := d.now()
 	var parentKeys []*dnswire.DNSKEY
-	for i, c := range cuts {
+	for i := 0; i < len(cuts); i++ {
+		c := cuts[i]
 		isTarget := c.zone == rep.Zone
 		link := ChainLink{Zone: c.zone}
 		var dsSet []*dnswire.DS
@@ -137,7 +138,16 @@ func (d *Doctor) validateChain(ctx context.Context, rep *Report, res *walkResult
 			}
 			sig, err := verifyRRset(dsRRs, sigs, parentKeys, now)
 			if err != nil {
-				rep.add(CheckDNSSEC, SevError, "DS RRset for %s does not validate with %s keys: %v", c.zone, dnswire.Parent(c.zone), err)
+				// The DS may belong to a zone between the previous cut and
+				// this one, served by the same servers (uk. and co.uk.): such
+				// servers refer straight to the child, so the walk never saw
+				// that zone. Validate it first, then come back to this one.
+				if hidden := d.hiddenCuts(ctx, cuts[i-1].zone, c); len(hidden) > 0 {
+					cuts = append(cuts[:i], append(hidden, cuts[i:]...)...)
+					i--
+					continue
+				}
+				rep.add(CheckDNSSEC, SevError, "DS RRset for %s does not validate with %s keys: %v", c.zone, cuts[i-1].zone, err)
 				return finishChain(rep, out, link, DNSSECBogus, "DS RRset signature invalid")
 			}
 			d.noteExpiry(rep, &link, c.zone, "DS", sig, now)
@@ -181,6 +191,9 @@ func (d *Doctor) validateChain(ctx context.Context, rep *Report, res *walkResult
 		var sepKeys []*dnswire.DNSKEY
 		var unmatched []string
 		for _, ds := range dsSet {
+			if !supportedDigest(ds.DigestType) {
+				continue // cannot be compared: says nothing about staleness
+			}
 			found := false
 			for _, k := range keys {
 				if ok, _ := dnssec.MatchDS(c.zone, ds, k); ok {
@@ -233,12 +246,31 @@ func (d *Doctor) validateChain(ctx context.Context, rep *Report, res *walkResult
 	return out
 }
 
-func finishChain(_ *Report, out *DNSSECReport, link ChainLink, status, detail string) *DNSSECReport {
+// hiddenCuts returns the zones strictly between parent and c.zone that the
+// servers of c's parent side are authoritative for, topmost first. Once they
+// are inserted, parent is the closest of them and nothing more is found.
+func (d *Doctor) hiddenCuts(ctx context.Context, parent string, c cut) []cut {
+	var out []cut
+	for n := dnswire.CountLabels(parent) + 1; n < dnswire.CountLabels(c.zone); n++ {
+		name := dnswire.LastLabels(c.zone, n)
+		resp, _, _, err := d.R.queryAny(ctx, c.parentServers, name, dnswire.TypeNS, false, authoritativeAnswer)
+		if err == nil && resp.Authoritative && len(nsOwnedBy(resp.Answer, name)) > 0 {
+			out = append(out, cut{zone: name, servers: c.parentServers, parentServers: c.parentServers})
+		}
+	}
+	return out
+}
+
+func finishChain(rep *Report, out *DNSSECReport, link ChainLink, status, detail string) *DNSSECReport {
 	link.Status = status
 	if link.Detail == "" {
 		link.Detail = detail
 	} else {
 		link.Detail += "; " + detail
+	}
+	if status == DNSSECIndeterminate {
+		// Never let an unfinished validation look like a healthy zone.
+		rep.add(CheckDNSSEC, SevWarning, "DNSSEC chain of trust could not be validated at %s: %s", link.Zone, detail)
 	}
 	out.Chain = append(out.Chain, link)
 	out.Status = status

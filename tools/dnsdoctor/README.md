@@ -33,7 +33,7 @@ go install github.com/Hug0devSYS/sysnet-toolbox/tools/dnsdoctor@latest
 
 # or from a checkout
 cd tools/dnsdoctor
-go build -trimpath -ldflags "-s -w -X github.com/Hug0devSYS/sysnet-toolbox/tools/dnsdoctor/internal/cli.Version=0.1.2" -o dnsdoctor .
+go build -trimpath -ldflags "-s -w -X github.com/Hug0devSYS/sysnet-toolbox/tools/dnsdoctor/internal/cli.Version=0.1.3" -o dnsdoctor .
 
 # static cross-compilation, e.g. for a jump host
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o dnsdoctor-linux-arm64 .
@@ -167,7 +167,9 @@ for that address family from the host running the check).
    them, and sends `SOA` and `NS` queries to every address concurrently.
 3. Re-walks the zone cuts observed in step 1 for DNSSEC: DS from the parent
    (validated with the parent's keys), DNSKEY from the zone (must be signed
-   by a key matching a DS), then the target's SOA and NS RRsets.
+   by a key matching a DS), then the target's SOA and NS RRsets. A zone the
+   walk could not see because its parent's servers also serve it (`co.uk`
+   on the servers of `uk`) is detected and validated in its turn.
 
 UDP responses are matched on ID and question (mismatched or malformed
 packets are ignored), truncated answers are retried over TCP (a failed TCP
@@ -186,9 +188,12 @@ DNSKEY" (bogus). Lame servers of the *target* zone are still reported by the
 
 - Insecure delegations are reported from the absence of DS in the parent's
   answer; NSEC/NSEC3 denial-of-existence proofs are not validated.
-- Only zone cuts that produce a referral are validated. A child zone hosted
-  on the same servers as its parent is checked, but the parent-side NS set
-  cannot be observed separately (reported as info).
+- A child zone hosted on the same servers as its parent is checked, but the
+  parent-side NS set cannot be observed separately (reported as info). When
+  such a zone lies above the target (`co.uk` for `example.co.uk`), the
+  delegation path and `parent_zone` name the zone above it (`uk`).
+- A chain that cannot be validated because queries fail (for example large
+  DNSKEY answers lost on the path) is `indeterminate` and raises a warning.
 - Glue consistency is only checked for in-bailiwick name servers.
 - No DoT/DoH transport; checks are made against authoritative servers over
   classic DNS (UDP/TCP 53), so the host needs outbound port 53 access.
