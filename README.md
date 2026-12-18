@@ -24,7 +24,7 @@ Every tool in this repository follows the same rules:
 
 | Tool | Language | Description | Status |
 |------|----------|-------------|--------|
-| [dnsdoctor](tools/dnsdoctor/) | Go | End-to-end DNS zone diagnostics: iterative walk from the root, parent/child NS consistency, glue, lame delegations, SOA serial drift, DNSSEC chain of trust. | Beta (v0.1.2) |
+| [dnsdoctor](tools/dnsdoctor/) | Go | End-to-end DNS zone diagnostics: iterative walk from the root, parent/child NS consistency, glue, lame delegations, SOA serial drift, DNSSEC chain of trust. | Beta (v0.1.3) |
 | [tlsaudit](tools/tlsaudit/) | Go | TLS fleet audit: expiry, incomplete/untrusted chains, SAN mismatch, SSLv3–TLS 1.3, full cipher suite enumeration, DHE strength, OCSP stapling, STARTTLS; text/JSON/summary output and Prometheus textfile metrics. | Beta (v0.1.2) |
 | [nftlint](tools/nftlint/) | Python | nftables / iptables-save static analysis: shadowed, redundant and unreachable rules, any-any accepts, permissive policies, missing IPv6 filtering; correlates `ss` listening sockets with the input path to show what is really reachable and from which sources. | Beta (v0.1.2) |
 | [netcfg-diff](tools/netcfg-diff/) | Python | Semantic diff of Cisco IOS/IOS-XE/NX-OS/IOS-XR/EOS, Junos (brace or set) and FortiOS configurations: hierarchical, order-aware (ACLs, firewall policies, policy chains), modifications instead of remove+add, secrets masked; text/JSON/summary and Junos set/delete/insert output, directory mode for backup trees. | Beta (v0.1.3) |
@@ -41,7 +41,8 @@ Every tool in this repository follows the same rules:
 | [ssh-hostkey-audit](tools/ssh-hostkey-audit/) | Go | SSH fleet audit from the pre-authentication handshake only: every host key collected and proved by its signature over the key exchange, weak KEX/host key/cipher/MAC algorithms, Terrapin exposure, no post-quantum KEX, RSA/DSA key strength, OpenSSH host certificates (expiry, principals, CA), drift against known_hosts or a baseline, keys shared between hosts or different behind one name; known_hosts writer; text/JSON, Nagios exit codes. | Beta (v0.1.0) |
 | [ct-watch](tools/ct-watch/) | Go | Certificate Transparency watch for your domains (crt.sh / Cert Spotter or offline files): unexpected issuers (allow-list, CAA identity), issuers not authorised by current CAA records and domains without CAA, names outside your inventory, validity above the CA/B Forum maximum, certificates no production endpoint serves (from tlsaudit JSON), new issuances once via a state file; text/JSON, Nagios exit codes. | Beta (v0.1.0) |
 | [cfg-vault](tools/cfg-vault/) | Python | Network configuration backup into git without the secrets: OpenSSH, Netmiko or files as source (Cisco IOS/XE/NX-OS/XR/ASA, EOS, Junos, FortiOS, RouterOS, VyOS), platform-aware redaction with optional keyed fingerprints, truncated and shrunken captures refused, volatile lines removed, strict host keys, AAA lockout protection, backup freshness as a Nagios plugin. | Beta (v0.1.0) |
-| [sysnet-presence](tools/discord-presence/) | Python | Optional Discord Rich Presence for the toolbox: `sysnet-presence -- <tool> ...` shows the running tool with the toolbox logo on your Discord profile (local IPC only, arguments never shown). | Beta (v0.1.10) |
+| [wg-audit](tools/wg-audit/) | Python | WireGuard audit of wg-quick files, systemd-networkd units and `wg show all dump`: AllowedIPs silently taken over by another peer, over-broad or overlapping prefixes, reused/readable keys, endpoints routed into the tunnel, dead tunnels vs idle peers, drift between file and kernel, listen port reachability through the firewall (nftlint engine); never prints a key; text/JSON, Nagios exit codes. | Beta (v0.1.0) |
+| [sysnet-presence](tools/discord-presence/) | Python | Optional Discord Rich Presence for the toolbox: `sysnet-presence -- <tool> ...` shows the running tool with the toolbox logo on your Discord profile (local IPC only, arguments never shown). | Beta (v0.1.11) |
 
 Planned tools and their priority are tracked in [ROADMAP.md](ROADMAP.md).
 
@@ -106,6 +107,9 @@ bgp-sanity --intent prefixes.txt --asn AS64500 --discover --nagios
 pipx install "git+https://github.com/Hug0devSYS/sysnet-toolbox.git#subdirectory=tools/cfg-vault"
 cfg-vault init -c cfg-vault.toml && cfg-vault backup -c cfg-vault.toml --diff
 cfg-vault status -c cfg-vault.toml --warn 26h --crit 7d
+
+pipx install "git+https://github.com/Hug0devSYS/sysnet-toolbox.git#subdirectory=tools/wg-audit"
+sudo wg-audit --system --expect-up site-lyon
 
 # Bash tools (single file)
 install -m 0755 tools/disk-forecast/disk-forecast.sh /usr/local/bin/disk-forecast

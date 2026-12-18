@@ -28,7 +28,6 @@ in table order).
 |------|----------|----------|----------------|--------|
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
 | `l2-guard` | Python | P3 | Passive ARP/NDP monitoring on a segment: duplicate IP addresses, default-gateway MAC changes, unexpected IPv6 router advertisements (rogue RA), flip-flopping hosts; syslog/JSON alerts. Complements `rogue-dhcp`. | S |
-| `wg-audit` | Python | P2 | Audit WireGuard configurations and live state (`wg show all dump`, `wg-quick` / systemd-networkd files): overlapping or over-broad `AllowedIPs` between peers (silent traffic hijack), duplicate/reused keys, peers without recent handshake, missing `PersistentKeepalive` behind NAT, world-readable private keys, and whether the listen port is actually allowed by the firewall (reuses nftlint's exposure engine). | M |
 | `zonelint` | Go | P2 | Offline lint of RFC 1035 zone files before they are deployed (CI-friendly, complements the live checks of `dnsdoctor`): CNAME at apex or next to other data, out-of-zone and missing glue, dangling CNAME/MX/SRV targets inside the zone, A/AAAA vs PTR consistency across forward and reverse zones, SOA timer sanity (RFC 1912), TTL outliers, serial not incremented compared with the previous git revision. | M |
 | `netcfg-audit` | Python | P2 | Policy-as-code compliance of network configurations, reusing `netcfg-diff`'s parsers (IOS/NX-OS/IOS-XR/EOS, Junos, FortiOS): YAML rules such as "every access port has BPDU guard", "no `ip http server`", "SSH v2 only, telnet disabled on every VTY", "NTP/AAA/syslog servers equal the golden list", "every Junos filter ends with an explicit discard term", "no FortiOS policy with `srcaddr all` + `service ALL` + accept"; per-device and per-rule report, JSON and JUnit output for CI. | M |
 | `dns-cutover-check` | Go | P2 | Pre-flight check before moving a zone to a new DNS provider or primary: queries every name and type from a zone file or AXFR against the old and the new authoritative servers and compares RRsets, TTLs, SOA/NS, wildcard and CNAME behaviour, DNSSEC state (DS at the parent vs keys served by the new provider); reports what would break when the delegation is switched. Reuses dnsdoctor's wire format and transport. | M |
@@ -73,6 +72,9 @@ in table order).
 | `cfg-secrets-audit` | Python | P2 | How secrets are *stored* in network configurations, offline (saved configs, before `cfg-vault` redacts them): plaintext and reversible encodings (Cisco type 0/7, Junos `$9$`), weak hashes (type 4/5) where type 8/9 is available, type 6 without a master key, `service password-encryption` mistaken for protection, default or short SNMP communities, SNMPv3 users without privacy, the same secret shared by several devices or purposes (one PSK for every tunnel, one RADIUS key for the fleet) shown as keyed fingerprints, never in clear; migration commands suggested per platform, JSON and Nagios output. | M |
 | `backup-drill` | Python | P2 | Proves that server backups are restorable, not only present: for restic, BorgBackup and Proxmox Backup Server repositories, checks the age of the newest snapshot per host and path, size anomalies between snapshots (an empty or suddenly tiny backup), retention actually applied, last integrity check, then restores a random sample of files into a temporary directory and compares hashes and sizes with the snapshot metadata; read-only towards the repository, secrets from files or the environment; Nagios and Prometheus textfile output. | M |
 | `stale-procs` | Bash | P3 | What a patched Linux host is still running: processes mapping deleted libraries or executables (`/proc/*/maps`) grouped by systemd unit, running kernel older than the installed one (Debian, RHEL and SUSE families), microcode pending, containers started from an image older than the local tag, and whether each unit can be restarted alone or needs a reboot (dbus, systemd, glibc users); complements package-manager compliance, which only sees what is on disk; text/JSON, Nagios exit codes, never restarts anything. | S |
+| `fw-unused-rules` | Python | P2 | Find firewall rules that no longer match anything, from evidence instead of memory: periodic snapshots of nftables/iptables counters in a small state file, robust to ruleset reloads and counter resets (rules identified by content, not handle), report of rules without a hit for N days, rarely hit rules with their last match, rules that only ever see one source (candidates for tightening), and rules without a counter that cannot be judged. Reuses nftlint's parsers; never edits the ruleset. | M |
+| `mount-audit` | Bash | P3 | Compare `fstab`, systemd mount units and `/proc/self/mountinfo`: mounts missing after a reboot, options that differ (`nosuid`, `noexec`, NFS `soft`/`hard`, `vers`), data written under an unmounted mount point, network mounts without `_netdev`/`nofail` that block the boot, and hung NFS/CIFS mounts detected with a bounded probe that never blocks the check itself; Nagios output. | S |
+| `wg-mesh-check` | Python | P3 | Check a set of WireGuard configurations as one network, offline (complements the per-host view of `wg-audit`): peers declared on one side only, pre-shared keys or endpoints that do not match the other side, AllowedIPs that do not cover the peer's real addresses, tunnel addresses used twice, pairs where neither side can start, rotated keys not yet deployed everywhere; Mermaid/Graphviz graph of the mesh. | M |
 
 ## Done
 
@@ -96,6 +98,7 @@ in table order).
 | 15 | [`ssh-hostkey-audit`](tools/ssh-hostkey-audit/) | Go | 0.1.0 | 2026-12-09 |
 | 16 | [`ct-watch`](tools/ct-watch/) | Go | 0.1.0 | 2026-12-11 |
 | 17 | [`cfg-vault`](tools/cfg-vault/) | Python | 0.1.0 | 2026-12-16 |
+| 18 | [`wg-audit`](tools/wg-audit/) | Python | 0.1.0 | 2026-12-18 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -227,6 +230,14 @@ and secret redaction (removed, or keyed HMAC fingerprints); strict host keys,
 credential circuit breaker against AAA lockouts; commits limited to its own
 paths; `status` as a Nagios plugin on the age of the last success. NETCONF was
 left out: the `file` transport covers configurations exported by other tools.
+
+`wg-audit` — WireGuard audit of wg-quick files, systemd-networkd units and
+`wg show all dump`: AllowedIPs conflicts with the kernel's semantics, key
+hygiene (public keys derived with a pure Python X25519, secrets never
+printed), routing loops, NAT keepalive, dead tunnels told apart from idle
+peers, drift between file and kernel, and listen port reachability with
+nftlint's exposure engine (optional dependency). Checked against a real
+tunnel by `lab/wg-lab.sh`.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

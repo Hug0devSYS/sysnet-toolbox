@@ -7,6 +7,38 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-18
+
+### Added
+
+- **wg-audit 0.1.0** (Python, standard library only; nftlint optional for the
+  firewall check): audit of WireGuard configurations and live state.
+  - Inputs: wg-quick and `wg showconf` files, systemd-networkd `.netdev`
+    units with drop-ins and key files, `wg show all dump`, or `--system`.
+  - AllowedIPs: duplicates (the kernel keeps the last peer only), overlaps,
+    host bits, default routes; endpoints routed into their own tunnel; IPv4
+    full tunnels that leave IPv6 outside.
+  - Keys: malformed, reused, self-peering, shared pre-shared keys,
+    world-readable files, keys left in comments. No key is ever printed.
+  - Live state: dead tunnels told apart from idle peers, `--expect-up` for
+    monitoring, drift between file and kernel.
+  - Listen port reachability through nftables/iptables rulesets.
+  - 61 tests, and `lab/wg-lab.sh` running against a real tunnel.
+- **sysnet-presence 0.1.11**: description for `wg-audit`.
+
+### Fixed
+
+- **dnsdoctor 0.1.3**: a signed zone below a suffix that shares its parent's
+  name servers (`example.co.uk`: the `uk` servers also serve `co.uk`) was
+  reported as DNSSEC `bogus`, because its DS was checked with the keys of
+  `uk`. The intermediate zone is now detected and validated. Critical
+  DNSSEC findings of earlier versions on such names should be checked again.
+- **dnsdoctor 0.1.3**: when DS or DNSKEY queries failed, the chain was
+  `indeterminate` but no finding was raised and the exit status could be 0.
+  It is now a warning.
+- **dnsdoctor 0.1.3**: a DS with an unsupported digest type was reported as
+  a stale DS.
+
 ## 2026-12-16
 
 ### Added

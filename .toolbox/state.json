@@ -185,14 +185,25 @@
       ],
       "result": "success",
       "notes": "cfg-vault 0.1.0 (P2, next in table order): ruff clean, 219 pytest tests pass on Python 3.13 and 3.9; lab/sshd-lab.sh passes against real OpenSSH with real Netmiko 4.8 (exec channel and interactive shell with enable give identical files, changed host keys and wrong keys refused, no secret in git history). Platform behaviour other than the imitated IOS CLI is covered by text samples only, not by real devices. Design decisions: redaction is on by default; strict host keys without opt-out; Netmiko on FortiOS refused by default because it writes 'config system console'; no NETCONF. netcfg-diff 0.1.3: security fix found while writing cfg-vault's rules (secrets behind qualifiers printed in clear); ruff and pytest pass; its last_maintenance date is unchanged on purpose, the full pass is still due in rotation. cert-inventory maintenance (0.1.1): store-aware bindings, localhost collections, duplicate collections, damaged collections, relative -OutFile. PSGallery is unreachable from the sandbox, so Pester could not be installed: PowerShell 7.4.6 and PSScriptAnalyzer 1.23 come from GitHub releases (0 findings) and 85 tests ran under a minimal Pester stand-in; the 9 tests using Mock and the Windows ones are left to CI. sysnet-presence 0.1.10: cfg-vault description. New ideas: cfg-secrets-audit, backup-drill, stale-procs. Next run: new tool wg-audit (P2, next in table order) + maintenance of dnsdoctor (oldest, 2026-11-18)."
+    },
+    {
+      "date": "2026-12-18",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "wg-audit",
+        "dnsdoctor",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "wg-audit 0.1.0 (P2, next in table order): ruff clean, 61 pytest tests pass on Python 3.9, 3.11, 3.12 and 3.13; lab/wg-lab.sh passes against a real tunnel (wireguard-go from the Ubuntu package, the sandbox kernel has no wireguard module) with real wg and nft. The lab corrected the model: a repeated [Peer] replaces AllowedIPs but merges the other settings. X25519 compared with `wg pubkey` on 301 keys. Design decisions: nftlint is an optional dependency imported for the firewall check (its tests use ../nftlint/src, so keep load_ruleset, analyse_exposure and Listener stable); a stale handshake is a warning only when this side sends keepalives, critical only with --expect-up; --system is 'unknown', never OK, when something cannot be read. dnsdoctor maintenance (0.1.3): false bogus for zones under co-hosted suffixes (co.uk), indeterminate chains reported as OK, unsupported DS digests reported as stale; each reproduced by a test first; gofmt/vet/test -race pass; no live DNS test possible from the sandbox. Known dnsdoctor gap left for a next pass: with -4 (or -6), a name server that only has addresses of the other family is reported as unresolvable. New ideas: fw-unused-rules, mount-audit, wg-mesh-check. Next run: new tool zonelint (P2, next in table order) + maintenance of tlsaudit (oldest: 2026-11-20 with ntp-skew, then alternate)."
     }
   ],
   "tools": {
     "dnsdoctor": {
       "language": "Go",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "created": "2026-10-09",
-      "last_maintenance": "2026-11-18"
+      "last_maintenance": "2026-12-18"
     },
     "tlsaudit": {
       "language": "Go",
@@ -214,9 +225,9 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-16",
+      "last_maintenance": "2026-12-18",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -296,6 +307,12 @@
       "version": "0.1.0",
       "created": "2026-12-16",
       "last_maintenance": "2026-12-16"
+    },
+    "wg-audit": {
+      "language": "Python",
+      "version": "0.1.0",
+      "created": "2026-12-18",
+      "last_maintenance": "2026-12-18"
     }
   }
 }
