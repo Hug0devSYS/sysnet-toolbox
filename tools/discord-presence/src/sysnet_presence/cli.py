@@ -39,6 +39,7 @@ TOOLS = {
     "ssh-hostkey-audit": "SSH host key audit",
     "ct-watch": "Certificate Transparency watch",
     "cfg-vault": "Network configuration backup",
+    "wg-audit": "WireGuard audit",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
