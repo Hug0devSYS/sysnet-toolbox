@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wg-audit"
+version = "0.1.0"
+description = "Audit WireGuard configurations and live state: AllowedIPs conflicts, key hygiene, dead tunnels, drift and firewall exposure."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Hug0devSYS" }]
+requires-python = ">=3.9"
+dependencies = []
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: System Administrators",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Networking",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+# Enables --firewall and the firewall part of --system.
+firewall = ["nftlint @ git+https://github.com/Hug0devSYS/sysnet-toolbox.git#subdirectory=tools/nftlint"]
+
+[project.scripts]
+wg-audit = "wg_audit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../nftlint/src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["UP006", "UP007", "UP035", "UP045"]
