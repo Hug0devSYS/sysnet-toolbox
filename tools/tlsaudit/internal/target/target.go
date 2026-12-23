@@ -110,6 +110,9 @@ func Parse(spec string) (Target, error) {
 		return Target{}, fmt.Errorf("%q: empty host", fields[0])
 	}
 	if _, err := netip.ParseAddr(t.Host); err != nil {
+		if strings.Contains(t.Host, "*") {
+			return Target{}, fmt.Errorf("%q: a wildcard is not a host to connect to (audit a real name, e.g. www.%s)", host, strings.TrimPrefix(t.Host, "*."))
+		}
 		if !validHostname(t.Host) {
 			return Target{}, fmt.Errorf("%q: invalid host name", host)
 		}
@@ -133,8 +136,12 @@ func Parse(spec string) (Target, error) {
 			}
 			t.ServerName = v
 		case "connect":
-			if _, _, err := splitHostPort(v); err != nil {
+			h, _, err := splitHostPort(v)
+			if err != nil {
 				return Target{}, fmt.Errorf("connect=%q: %w", v, err)
+			}
+			if _, err := netip.ParseAddr(h); err != nil && (!validHostname(strings.ToLower(strings.TrimSuffix(h, "."))) || strings.Contains(h, "*")) {
+				return Target{}, fmt.Errorf("connect=%q: invalid address or host name", v)
 			}
 			t.Connect = v
 		case "starttls":
@@ -217,6 +224,10 @@ func ParseList(r io.Reader, source string) ([]Target, error) {
 	for sc.Scan() {
 		line++
 		s := sc.Text()
+		if line == 1 {
+			// Files saved by Windows editors often start with a UTF-8 BOM.
+			s = strings.TrimPrefix(s, "\ufeff")
+		}
 		if i := strings.Index(s, "#"); i >= 0 {
 			s = s[:i]
 		}

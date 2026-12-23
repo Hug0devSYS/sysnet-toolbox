@@ -431,7 +431,16 @@ func (a *Auditor) download(ctx context.Context, url string) ([]*x509.Certificate
 	if len(body) > maxAIA {
 		return nil, errors.New("response too large")
 	}
+	return parseIssuerCerts(body)
+}
+
+// parseIssuerCerts decodes an AIA caIssuers response: DER certificate(s),
+// PEM, or a certs-only PKCS#7 bundle (.p7c), in DER or PEM form.
+func parseIssuerCerts(body []byte) ([]*x509.Certificate, error) {
 	if certs, err := x509.ParseCertificates(body); err == nil && len(certs) > 0 {
+		return certs, nil
+	}
+	if certs, err := parsePKCS7Certs(body); err == nil && len(certs) > 0 {
 		return certs, nil
 	}
 	var certs []*x509.Certificate
@@ -441,12 +450,19 @@ func (a *Auditor) download(ctx context.Context, url string) ([]*x509.Certificate
 		if blk == nil {
 			break
 		}
-		if c, err := x509.ParseCertificate(blk.Bytes); err == nil {
-			certs = append(certs, c)
+		switch blk.Type {
+		case "PKCS7", "CMS":
+			if cs, err := parsePKCS7Certs(blk.Bytes); err == nil {
+				certs = append(certs, cs...)
+			}
+		default:
+			if c, err := x509.ParseCertificate(blk.Bytes); err == nil {
+				certs = append(certs, c)
+			}
 		}
 	}
 	if len(certs) == 0 {
-		return nil, errors.New("no DER/PEM certificate in response (PKCS#7 is not supported)")
+		return nil, errors.New("no DER, PEM or PKCS#7 certificate in response")
 	}
 	return certs, nil
 }

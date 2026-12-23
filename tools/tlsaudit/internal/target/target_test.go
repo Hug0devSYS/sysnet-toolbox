@@ -67,3 +67,26 @@ func TestParseList(t *testing.T) {
 		t.Errorf("%q %q", ip.Name(), ip.VerifyName())
 	}
 }
+
+func TestParseListBOMAndCRLF(t *testing.T) {
+	ts, err := ParseList(strings.NewReader("\ufeffexample.com\r\nsmtp://mx.example.com\r\n"), "win.txt")
+	if err != nil || len(ts) != 2 || ts[0].Host != "example.com" || ts[1].Port != 25 {
+		t.Fatalf("%+v %v", ts, err)
+	}
+}
+
+func TestRejectsWildcardsAndBadConnect(t *testing.T) {
+	for _, in := range []string{"*.example.com", "https://*.example.com", "x connect=bad!host", "x connect=*.example.com", "x connect=[::1"} {
+		if _, err := Parse(in); err == nil {
+			t.Errorf("%q: accepted", in)
+		}
+	}
+	if _, err := Parse("*.example.com"); err == nil || !strings.Contains(err.Error(), "wildcard") {
+		t.Errorf("wildcard message: %v", err)
+	}
+	for _, in := range []string{"x connect=node1.example.com:8443", "x connect=[2001:db8::1]:443", "x connect=10.0.0.5"} {
+		if _, err := Parse(in); err != nil {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}

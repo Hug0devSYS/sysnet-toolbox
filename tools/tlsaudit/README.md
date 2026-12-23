@@ -65,7 +65,7 @@ go install github.com/Hug0devSYS/sysnet-toolbox/tools/tlsaudit@latest
 
 # or from a checkout
 cd tools/tlsaudit
-go build -trimpath -ldflags "-s -w -X github.com/Hug0devSYS/sysnet-toolbox/tools/tlsaudit/internal/cli.Version=0.1.1" -o tlsaudit .
+go build -trimpath -ldflags "-s -w -X github.com/Hug0devSYS/sysnet-toolbox/tools/tlsaudit/internal/cli.Version=0.1.3" -o tlsaudit .
 
 # static cross-compilation, e.g. for a monitoring host
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o tlsaudit-linux-arm64 .
@@ -124,6 +124,11 @@ Options: `sni=NAME|none`, `connect=IP|HOST[:PORT]`, `starttls=smtp|imap|pop3|ftp
 Supported schemes: `https`, `tls`, `smtps`, `imaps`, `pop3s`, `ftps`,
 `ldaps` (implicit TLS) and `smtp`, `submission`, `imap`, `pop3`, `ftp`,
 `ldap`, `postgres` (STARTTLS).
+
+Target names are host names or IP addresses: a wildcard (`*.example.com`)
+is refused, since there is nothing to connect to — audit a real name, the
+wildcard certificate is matched against it. Target files may use CRLF line
+endings and start with a UTF-8 BOM (files saved by Windows editors).
 
 ### Exit codes (Nagios/Icinga compatible)
 
@@ -268,7 +273,8 @@ servers still reveal their legacy DHE parameters.
 - Revocation is checked through the stapled OCSP response only; `tlsaudit`
   does not query OCSP responders or download CRLs. Certificate Transparency
   (SCTs), HSTS and client-certificate authentication are out of scope.
-- `--fetch-aia` understands DER and PEM, not PKCS#7 (`.p7c`) bundles.
+- `--fetch-aia` understands DER, PEM and certs-only PKCS#7 bundles
+  (`.p7c`/`.p7b`, DER or PEM), not LDAP URLs.
 - Full enumeration opens up to ~150 short connections per target; an IPS or
   `fail2ban` may rate-limit you — use `--no-ciphers` for routine monitoring
   and full scans less often.
