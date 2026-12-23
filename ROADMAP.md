@@ -28,7 +28,6 @@ in table order).
 |------|----------|----------|----------------|--------|
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
 | `l2-guard` | Python | P3 | Passive ARP/NDP monitoring on a segment: duplicate IP addresses, default-gateway MAC changes, unexpected IPv6 router advertisements (rogue RA), flip-flopping hosts; syslog/JSON alerts. Complements `rogue-dhcp`. | S |
-| `zonelint` | Go | P2 | Offline lint of RFC 1035 zone files before they are deployed (CI-friendly, complements the live checks of `dnsdoctor`): CNAME at apex or next to other data, out-of-zone and missing glue, dangling CNAME/MX/SRV targets inside the zone, A/AAAA vs PTR consistency across forward and reverse zones, SOA timer sanity (RFC 1912), TTL outliers, serial not incremented compared with the previous git revision. | M |
 | `netcfg-audit` | Python | P2 | Policy-as-code compliance of network configurations, reusing `netcfg-diff`'s parsers (IOS/NX-OS/IOS-XR/EOS, Junos, FortiOS): YAML rules such as "every access port has BPDU guard", "no `ip http server`", "SSH v2 only, telnet disabled on every VTY", "NTP/AAA/syslog servers equal the golden list", "every Junos filter ends with an explicit discard term", "no FortiOS policy with `srcaddr all` + `service ALL` + accept"; per-device and per-rule report, JSON and JUnit output for CI. | M |
 | `dns-cutover-check` | Go | P2 | Pre-flight check before moving a zone to a new DNS provider or primary: queries every name and type from a zone file or AXFR against the old and the new authoritative servers and compares RRsets, TTLs, SOA/NS, wildcard and CNAME behaviour, DNSSEC state (DS at the parent vs keys served by the new provider); reports what would break when the delegation is switched. Reuses dnsdoctor's wire format and transport. | M |
 | `pki-health` | Go | P3 | Health of an internal PKI's revocation infrastructure: fetch every CRL Distribution Point and AIA URL (HTTP and LDAP) found in a CA chain or a set of certificates, check reachability, CRL signature, `nextUpdate` margin, delta CRLs, OCSP responder signature and freshness; Nagios/Prometheus output. Complements `tlsaudit` (endpoints) and `cert-inventory` (stores). | M |
@@ -75,6 +74,9 @@ in table order).
 | `fw-unused-rules` | Python | P2 | Find firewall rules that no longer match anything, from evidence instead of memory: periodic snapshots of nftables/iptables counters in a small state file, robust to ruleset reloads and counter resets (rules identified by content, not handle), report of rules without a hit for N days, rarely hit rules with their last match, rules that only ever see one source (candidates for tightening), and rules without a counter that cannot be judged. Reuses nftlint's parsers; never edits the ruleset. | M |
 | `mount-audit` | Bash | P3 | Compare `fstab`, systemd mount units and `/proc/self/mountinfo`: mounts missing after a reboot, options that differ (`nosuid`, `noexec`, NFS `soft`/`hard`, `vers`), data written under an unmounted mount point, network mounts without `_netdev`/`nofail` that block the boot, and hung NFS/CIFS mounts detected with a bounded probe that never blocks the check itself; Nagios output. | S |
 | `wg-mesh-check` | Python | P3 | Check a set of WireGuard configurations as one network, offline (complements the per-host view of `wg-audit`): peers declared on one side only, pre-shared keys or endpoints that do not match the other side, AllowedIPs that do not cover the peer's real addresses, tunnel addresses used twice, pairs where neither side can start, rotated keys not yet deployed everywhere; Mermaid/Graphviz graph of the mesh. | M |
+| `zone-diff` | Go | P2 | Change review for DNS zones (the companion of `zonelint`'s serial check): semantic diff of two zone revisions or of a zone file against a live AXFR — added/removed/changed RRsets instead of text lines, TTL-only changes, `$GENERATE`/`$INCLUDE` expanded, record order and case ignored; impact summary (apex NS/MX/SOA changes, delegations added or removed, DS/DNSKEY changes that start or break a rollover, names that become NXDOMAIN); text, JSON and Markdown for pull-request comments. Reuses zonelint's parser. | S |
+| `tls-config-lint` | Python | P2 | Offline lint of server TLS configuration before it is deployed (the counterpart of `tlsaudit`, which only sees the result): nginx, Apache httpd, HAProxy, Postfix and Dovecot files (includes resolved); protocols and cipher strings evaluated with a built-in OpenSSL cipher-string model (`HIGH:!aNULL`, `@SECLEVEL`), certificate/key pairs that do not match, chain files in the wrong order or missing the intermediate, certificates expiring before the next renewal, DH parameters < 2048 bits, OCSP stapling without a resolver, HSTS missing on HTTPS vhosts, vhosts sharing a certificate that does not cover them; JSON and Nagios output. | M |
+| `dhcp-config-lint` | Python | P3 | Offline lint of DHCP server configuration (ISC Kea JSON, ISC dhcpd, dnsmasq) before a reload: pools overlapping each other or outside their subnet, reservations inside dynamic pools or outside the subnet, duplicate MAC/client-id/hostname reservations, routers and DNS options pointing outside the subnet or to unreachable addresses, lease times shorter than the renewal of failover/HA peers, inconsistent options between HA peers, unused shared networks; complements `dhcp-pool-watch` (usage) and `rogue-dhcp` (the wire). | M |
 
 ## Done
 
@@ -99,6 +101,7 @@ in table order).
 | 16 | [`ct-watch`](tools/ct-watch/) | Go | 0.1.0 | 2026-12-11 |
 | 17 | [`cfg-vault`](tools/cfg-vault/) | Python | 0.1.0 | 2026-12-16 |
 | 18 | [`wg-audit`](tools/wg-audit/) | Python | 0.1.0 | 2026-12-18 |
+| 19 | [`zonelint`](tools/zonelint/) | Go | 0.1.0 | 2026-12-23 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -238,6 +241,16 @@ printed), routing loops, NAT keepalive, dead tunnels told apart from idle
 peers, drift between file and kernel, and listen port reachability with
 nftlint's exposure engine (optional dependency). Checked against a real
 tunnel by `lab/wg-lab.sh`.
+
+`zonelint` — offline lint of RFC 1035 zone files before deployment: syntax
+with file:line (`$INCLUDE`, `$GENERATE`, RFC 3597), SOA/NS sanity, CNAME
+conflicts and loops, occluded data, missing and stale glue, dangling or
+aliased in-zone targets, IP literals and missing trailing dots, TTL
+consistency, DNSSEC signature validity periods and DS ↔ DNSKEY digests
+between loaded parent and child zones, forward/reverse (PTR, RFC 2317)
+consistency, and serial increments against the previous git revision;
+GitHub annotations output. Cross-checked against BIND's named-checkzone,
+dnssec-signzone and dnssec-dsfromkey by `lab/bind-lab.sh`.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

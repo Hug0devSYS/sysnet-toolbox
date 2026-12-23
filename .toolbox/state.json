@@ -196,6 +196,17 @@
       ],
       "result": "success",
       "notes": "wg-audit 0.1.0 (P2, next in table order): ruff clean, 61 pytest tests pass on Python 3.9, 3.11, 3.12 and 3.13; lab/wg-lab.sh passes against a real tunnel (wireguard-go from the Ubuntu package, the sandbox kernel has no wireguard module) with real wg and nft. The lab corrected the model: a repeated [Peer] replaces AllowedIPs but merges the other settings. X25519 compared with `wg pubkey` on 301 keys. Design decisions: nftlint is an optional dependency imported for the firewall check (its tests use ../nftlint/src, so keep load_ruleset, analyse_exposure and Listener stable); a stale handshake is a warning only when this side sends keepalives, critical only with --expect-up; --system is 'unknown', never OK, when something cannot be read. dnsdoctor maintenance (0.1.3): false bogus for zones under co-hosted suffixes (co.uk), indeterminate chains reported as OK, unsupported DS digests reported as stale; each reproduced by a test first; gofmt/vet/test -race pass; no live DNS test possible from the sandbox. Known dnsdoctor gap left for a next pass: with -4 (or -6), a name server that only has addresses of the other family is reported as unresolvable. New ideas: fw-unused-rules, mount-audit, wg-mesh-check. Next run: new tool zonelint (P2, next in table order) + maintenance of tlsaudit (oldest: 2026-11-20 with ntp-skew, then alternate)."
+    },
+    {
+      "date": "2026-12-23",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "zonelint",
+        "tlsaudit",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "zonelint 0.1.0 (P2, next new idea in table order) built with the Go standard library only: gofmt/vet/test -race pass (37 check IDs; key tag and DS digests checked against the RFC 4034 5.4 / RFC 4509 2.3 vectors; git integration in a temporary repository; FuzzLint ran 770k executions without a crash). lab/bind-lab.sh: 18 checks pass against BIND 9 (every zone refused by named-checkzone -i full is CRITICAL for zonelint, record count equal to named-compilezone with $GENERATE, dnssec-signzone NSEC and NSEC3 output clean, DS from dnssec-dsfromkey SHA-1/256/384 match, foreign DS critical) and ldns-signzone (expired and soon-expiring signatures; dnssec-signzone refuses to produce expired ones). Scale: 1M records in ~9 s (names carry a precomputed canonical key; checks grouped per node). Design decisions: BIND TTL inheritance (SOA MINIMUM for the SOA, previous TTL otherwise); $INCLUDE relative to the including file; TTL > 2^31-1 is a syntax error although BIND clamps it; RRSIG validity periods checked but not signatures; syntax findings cannot be suppressed. tlsaudit maintenance (0.1.3): PKCS#7 (.p7c/.p7b) AIA bundles (openssl crl2pkcs7 fixtures + end-to-end AIA test), UTF-8 BOM in target files, wildcard targets refused, connect= validated; gofmt/vet/test -race pass. sysnet-presence 0.1.12: zonelint description (required by its every-tool test); ruff and 49 pytest tests pass. New ideas: zone-diff, tls-config-lint, dhcp-config-lint. Next run: new tool netcfg-audit (P2, next in table order) + maintenance of ntp-skew (oldest, 2026-11-20, never maintained)."
     }
   ],
   "tools": {
@@ -207,9 +218,9 @@
     },
     "tlsaudit": {
       "language": "Go",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "created": "2026-10-14",
-      "last_maintenance": "2026-11-20"
+      "last_maintenance": "2026-12-23"
     },
     "nftlint": {
       "language": "Python",
@@ -225,7 +236,7 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "created": "2026-10-21",
       "last_maintenance": "2026-12-18",
       "path": "tools/discord-presence"
@@ -313,6 +324,12 @@
       "version": "0.1.0",
       "created": "2026-12-18",
       "last_maintenance": "2026-12-18"
+    },
+    "zonelint": {
+      "language": "Go",
+      "version": "0.1.0",
+      "created": "2026-12-23",
+      "last_maintenance": "2026-12-23"
     }
   }
 }

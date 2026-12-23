@@ -7,6 +7,51 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-23
+
+### Added
+
+- **zonelint 0.1.0** (Go, standard library only): offline lint of DNS zone
+  files before they are deployed.
+  - Parser for RFC 1035 master files with file:line for every record and
+    error recovery (all errors in one run): `$ORIGIN`, `$TTL`, `$INCLUDE`
+    (loops and depth bounded), BIND `$GENERATE` with modifiers, TTL units,
+    RFC 3597 generic RDATA, BIND TTL inheritance rules.
+  - 37 checks: SOA/NS sanity, CNAME conflicts and loops, occluded data,
+    missing/stale glue, in-zone targets that do not exist, have no address
+    or are CNAMEs, IP literals as targets, missing trailing dots, null MX,
+    host name syntax, TTL mismatches and outliers, duplicates, classes,
+    several SPF/DMARC records, CAA tags, RRSIG validity periods and
+    coverage, DS/DNSKEY placement.
+  - Cross-zone checks when related zones are linted together: delegation
+    NS set and glue against the child, DS digests (SHA-1/256/384) against
+    the child's DNSKEY, PTR consistency in both directions (RFC 2317
+    classless delegations followed).
+  - Serial check against `--git-rev REV` (included files too) or
+    `--previous FILE`, with RFC 1982 serial arithmetic.
+  - Text, JSON and GitHub Actions annotation output; per-record
+    `zonelint:ignore=` and per-file `zonelint:disable=` comments; Nagios
+    exit codes.
+  - Unit tests with the RFC 4034/4509 key tag and DS vectors, a fuzz
+    target over parser and checks, and `lab/bind-lab.sh` (18 checks against
+    BIND 9 named-checkzone, dnssec-signzone, dnssec-dsfromkey and
+    ldns-signzone).
+- **tlsaudit 0.1.3**: `--fetch-aia` now reads certs-only PKCS#7 bundles
+  (`.p7c`/`.p7b`, DER or PEM), which many CAs and ADCS publish at their
+  caIssuers URLs; before, such chains stayed "incomplete" with a download
+  error.
+- **sysnet-presence 0.1.12**: description for `zonelint`.
+
+### Fixed
+
+- **tlsaudit 0.1.3**: a target file saved with a UTF-8 BOM (Windows
+  editors) failed on its first line with "invalid host name".
+- **tlsaudit 0.1.3**: wildcard targets (`*.example.com`) were accepted and
+  failed later with a DNS error; they are now refused with an explanation.
+- **tlsaudit 0.1.3**: `connect=` accepted any string (e.g. `bad!host`),
+  which only failed at dial time; it is now validated as an address or host
+  name when the targets are parsed.
+
 ## 2026-12-18
 
 ### Added
