@@ -40,6 +40,7 @@ TOOLS = {
     "ct-watch": "Certificate Transparency watch",
     "cfg-vault": "Network configuration backup",
     "wg-audit": "WireGuard audit",
+    "zonelint": "DNS zone file lint",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
