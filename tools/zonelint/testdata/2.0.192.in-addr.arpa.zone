@@ -1,0 +1,9 @@
+$TTL 1h
+@  SOA ns1.example.com. hostmaster.example.com. 2026122301 3600 900 1209600 3600
+   NS  ns1.example.com.
+   NS  ns2.example.net.
+1  PTR ns1.example.com.
+10 PTR mail.example.com.
+20 PTR web.example.com.
+77 PTR nothere.example.com.
+53 PTR web.example.com.

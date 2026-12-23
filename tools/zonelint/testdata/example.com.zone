@@ -1,0 +1,31 @@
+$TTL 1h
+$ORIGIN example.com.
+@       IN SOA ns1 hostmaster@example.com. (
+            2026122301 ; serial
+            600        ; refresh (too short)
+            900        ; retry > refresh
+            86400      ; expire (1 day)
+            172800 )   ; negative TTL 2 days
+        IN NS  ns1
+        IN MX  10 mail
+        IN MX  20 192.0.2.25
+        IN TXT "v=spf1 mx -all"
+        IN TXT "v=spf1 a -all"
+ns1     IN A   192.0.2.1
+mail    IN A   192.0.2.10
+www     IN CNAME web
+www     IN TXT "oops"
+web     IN A   192.0.2.20
+web     300 IN A 192.0.2.21
+shop    IN CNAME shop.example.com.example.com.
+api     IN CNAME api-backend.example.net
+old     IN CNAME gone
+_sip._tcp IN SRV 10 5 5060 sipalias
+sipalias IN CNAME web
+sub     IN NS  ns1.sub
+sub     IN NS  ns2.sub
+ns1.sub IN A   192.0.2.53
+stale.sub IN A 192.0.2.99
+inside.sub IN TXT "never served"
+under_score IN A 192.0.2.30
+big     99999999 IN A 192.0.2.40
