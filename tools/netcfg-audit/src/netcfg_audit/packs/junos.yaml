@@ -1,0 +1,75 @@
+# Built-in pack: Junos management-plane and filter baseline.
+#
+# Junos paths are written like 'set' commands: every word is one level of
+# the configuration and each word is a whole-token regular expression.
+# Configuration groups are not expanded: audit 'show configuration |
+# display inheritance' captures when apply-groups carry the settings.
+# Golden lists come from variables: ntp_servers, syslog_servers.
+version: 1
+description: Junos baseline
+defaults:
+  vendors: [junos]
+  severity: medium
+
+rules:
+  - id: junos-no-cleartext-services
+    title: No telnet, FTP, finger, rlogin or rsh service
+    severity: high
+    select: "system services (?:telnet|ftp|finger|rlogin|rsh)"
+    expect: absent
+    remediation: delete system services telnet
+
+  - id: junos-ssh-root-login
+    title: SSH denies root login
+    severity: high
+    select: "system services ssh"
+    require: ["root-login deny"]
+    remediation: set system services ssh root-login deny
+
+  - id: junos-no-http-management
+    title: J-Web is not served over plain HTTP
+    select: "system services web-management http"
+    expect: absent
+
+  - id: junos-login-retry
+    title: Login retry options are set
+    severity: low
+    select: "system login retry-options"
+    expect: present
+
+  - id: junos-lo0-filter
+    title: The routing engine is protected by an lo0 input filter
+    severity: high
+    select: "interfaces lo0 unit \\d+ family inet filter (?:input|input-list) \\S+"
+    expect: present
+    message: Without a filter on lo0 every routing-engine service is reachable from every interface.
+
+  - id: junos-filter-final-term
+    title: Every firewall filter ends with an explicit discard or reject term
+    select:
+      any:
+        - "firewall family \\S+ filter \\S+"
+        - "firewall filter \\S+"
+    last:
+      select: "term \\S+"
+      require: ["then (?:discard|reject)"]
+    message: >-
+      The implicit discard is invisible in counters and logs; a final explicit
+      term (with count/syslog) documents intent and shows what is dropped.
+
+  - id: junos-snmp-clients
+    title: Every SNMP community is restricted to clients
+    select: "snmp community \\S+"
+    require: ["clients \\S+"]
+
+  - id: junos-ntp-servers
+    title: NTP servers equal the golden list
+    select: "system ntp server \\S+"
+    values:
+      equal: $ntp_servers
+
+  - id: junos-syslog-hosts
+    title: Remote syslog hosts equal the golden list
+    select: "system syslog host (?!other-routing-engine$)\\S+"
+    values:
+      equal: $syslog_servers

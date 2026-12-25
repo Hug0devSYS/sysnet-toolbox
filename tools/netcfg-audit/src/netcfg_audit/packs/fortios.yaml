@@ -1,0 +1,71 @@
+# Built-in pack: FortiOS policy and administrative-access baseline.
+#
+# FortiOS does not print default values ('show' rather than 'show full-
+# configuration'), so rules forbid the weak setting instead of requiring the
+# default one.
+# Golden lists come from variables: ntp_servers, syslog_servers.
+version: 1
+description: FortiOS baseline
+defaults:
+  vendors: [fortios]
+  severity: medium
+
+rules:
+  - id: fgt-no-any-any-accept
+    title: No enabled policy accepts all sources and all services
+    severity: high
+    select: ["^config firewall policy$", "^edit "]
+    where:
+      has:
+        - '^set srcaddr (?:.* )?"all"(?: |$)'
+        - '^set service (?:.* )?"ALL"(?: |$)'
+        - "^set action accept$"
+      lacks: ["^set status disable$"]
+    expect: absent
+    remediation: Restrict srcaddr and service to the flows the policy exists for.
+
+  - id: fgt-policy-logging
+    title: No policy with traffic logging disabled
+    select: ["^config firewall policy$", "^edit "]
+    where:
+      lacks: ["^set status disable$"]
+    forbid: ["^set logtraffic disable$"]
+
+  - id: fgt-admin-cleartext
+    title: No interface allows HTTP or telnet administration
+    severity: high
+    select: ["^config system interface$", "^edit "]
+    forbid: ['^set allowaccess (?:.* )?(?:http|telnet)(?: |$)']
+    remediation: set allowaccess https ssh ping
+
+  - id: fgt-admin-trusthost
+    title: Every administrator is restricted to trusted hosts
+    select: ["^config system admin$", "^edit "]
+    require: ["^set trusthost1 "]
+
+  - id: fgt-admin-timeout
+    title: Administrative idle timeout is at most 15 minutes
+    severity: low
+    select: ["^config system global$"]
+    forbid: ["^set admintimeout (?:1[6-9]|[2-9]\\d|\\d{3,})$"]
+
+  - id: fgt-strong-crypto
+    title: strong-crypto is not disabled
+    select: ["^config system global$"]
+    forbid: ["^set strong-crypto disable$"]
+
+  - id: fgt-ntp-servers
+    title: NTP servers equal the golden list
+    select: ["^config system ntp$", "^config ntpserver$", "^edit ", "^set server "]
+    values:
+      pattern: '^set server "?([^"\s]+)"?'
+      equal: $ntp_servers
+
+  - id: fgt-syslog-servers
+    title: Syslog server equals the golden list
+    select:
+      any:
+        - ["^config log syslogd\\d? setting$", "^set server "]
+    values:
+      pattern: '^set server "?([^"\s]+)"?'
+      equal: $syslog_servers

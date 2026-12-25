@@ -1,0 +1,5 @@
+version: 1
+vars:
+  ntp_servers: [192.0.2.123, 192.0.2.124]
+  syslog_servers: [192.0.2.10]
+  aaa_servers: [192.0.2.49]

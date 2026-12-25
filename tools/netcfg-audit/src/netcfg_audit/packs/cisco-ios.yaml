@@ -1,0 +1,163 @@
+# Built-in pack: Cisco IOS / IOS-XE management-plane and access-layer baseline.
+#
+# A starting point, not a standard: copy it (netcfg-audit --show-pack
+# cisco-ios > baseline.yaml), then adapt severities and add waivers.
+# Rules check what 'show running-config' prints; defaults that IOS does not
+# print cannot be seen (use 'show running-config all' captures if needed).
+# Golden lists come from variables: ntp_servers, syslog_servers, aaa_servers.
+version: 1
+description: Cisco IOS / IOS-XE baseline
+defaults:
+  vendors: [ios]
+  severity: medium
+
+rules:
+  - id: ios-ssh-v2
+    title: SSH version 2 is enforced
+    severity: high
+    select: "^ip ssh version 2$"
+    expect: present
+    remediation: ip ssh version 2
+
+  - id: ios-vty-ssh-only
+    title: VTY lines accept SSH only (no telnet)
+    severity: high
+    select: "^line vty "
+    require: ["^transport input ssh$"]
+    message: Without an explicit 'transport input ssh' some releases accept telnet on the VTY lines.
+    remediation: "line vty 0 15 / transport input ssh"
+
+  - id: ios-vty-access-class
+    title: VTY lines are restricted by an access-class
+    select: "^line vty "
+    require: ["^access-class \\S+ in(?: vrf-also)?$"]
+    remediation: "line vty 0 15 / access-class MGMT-ONLY in"
+
+  - id: ios-line-exec-timeout
+    title: No line without an idle timeout
+    select: "^line (?:vty|con|aux) "
+    forbid: ["^exec-timeout 0(?: 0)?$"]
+    remediation: exec-timeout 10 0
+
+  - id: ios-no-http-server
+    title: Plain HTTP management server disabled
+    select: "^ip http server$"
+    expect: absent
+    remediation: no ip http server
+
+  - id: ios-no-enable-password
+    title: Enable uses a hashed secret, not a password
+    severity: high
+    select: "^enable password "
+    expect: absent
+    remediation: "enable algorithm-type scrypt secret ..."
+
+  - id: ios-no-user-password
+    title: Local users have hashed secrets, not reversible passwords
+    severity: high
+    select: "^username \\S+ (?:.* )?password "
+    expect: absent
+    message: Type 0 and type 7 passwords are recoverable from any configuration backup.
+    remediation: "username NAME algorithm-type scrypt secret ..."
+
+  - id: ios-password-encryption
+    title: service password-encryption is enabled
+    severity: low
+    select: "^service password-encryption$"
+    expect: present
+
+  - id: ios-aaa-new-model
+    title: AAA is enabled
+    select: "^aaa new-model$"
+    expect: present
+
+  - id: ios-snmp-no-rw-community
+    title: No read-write SNMP community
+    severity: high
+    select: "^snmp-server community \\S+ RW\\b"
+    expect: absent
+    remediation: Use SNMPv3 users with authPriv for write access, or none.
+
+  - id: ios-snmp-community-acl
+    title: Every SNMP community is restricted by an ACL
+    select: "^snmp-server community \\S+(?: view \\S+)? R[OW]$"
+    expect: absent
+    remediation: snmp-server community NAME RO SNMP-ACL
+
+  - id: ios-snmpv3-priv
+    title: SNMPv3 groups use authPriv
+    select: "^snmp-server group \\S+ v3 (?:noauth|auth)(?:\\s|$)"
+    expect: absent
+
+  - id: ios-no-source-route
+    title: IP source routing is disabled
+    severity: low
+    select: "^no ip source-route$"
+    expect: present
+
+  - id: ios-log-timestamps
+    title: Log messages carry timestamps
+    severity: low
+    select: "^service timestamps log datetime"
+    expect: present
+
+  - id: ios-login-banner
+    title: A login or MOTD banner is set
+    severity: low
+    select: "^banner (?:login|motd)\\b"
+    expect: present
+
+  - id: ios-access-bpduguard
+    title: Access ports have BPDU guard
+    select: "^interface "
+    where:
+      has: ["^switchport mode access$"]
+      lacks: ["^shutdown$"]
+    skip_if: ["^spanning-tree portfast (?:edge )?bpduguard default$"]
+    require: ["^spanning-tree bpduguard enable$"]
+    message: >-
+      A switch plugged into an access port can become root or create a loop.
+      The rule is skipped when BPDU guard is enabled globally for PortFast ports.
+    remediation: spanning-tree bpduguard enable
+
+  - id: ios-trunk-nonegotiate
+    title: Trunks do not negotiate DTP
+    severity: low
+    select: "^interface "
+    where:
+      has: ["^switchport mode trunk$"]
+      lacks: ["^shutdown$"]
+    require: ["^switchport nonegotiate$"]
+
+  - id: ios-trunk-native-vlan
+    title: Trunks do not use VLAN 1 as native VLAN
+    severity: low
+    select: "^interface "
+    where:
+      has: ["^switchport mode trunk$"]
+      lacks: ["^shutdown$"]
+    require: ["^switchport trunk native vlan (?!1$)\\d+$"]
+
+  - id: ios-ntp-servers
+    title: NTP servers equal the golden list
+    select: "^ntp server "
+    values:
+      pattern: "^ntp server (?:vrf \\S+ )?(?:ip |ipv6 )?(\\S+)"
+      equal: $ntp_servers
+
+  - id: ios-syslog-servers
+    title: Syslog servers equal the golden list
+    select: "^logging (?:host )?(?:ipv6 )?[0-9A-Fa-f.:]+(?:\\s|$)"
+    values:
+      pattern: "^logging (?:host )?(?:ipv6 )?([0-9A-Fa-f.:]+)"
+      equal: $syslog_servers
+
+  - id: ios-aaa-servers
+    title: TACACS+/RADIUS servers equal the golden list
+    select:
+      any:
+        - ["^(?:tacacs|radius) server ", "^address ipv[46] "]
+        - "^(?:tacacs|radius)-server host "
+    values:
+      pattern: "^(?:address ipv[46]|(?:tacacs|radius)-server host) (\\S+)"
+      equal: $aaa_servers

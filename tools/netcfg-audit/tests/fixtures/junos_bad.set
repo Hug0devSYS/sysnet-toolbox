@@ -1,0 +1,14 @@
+set version 21.2R3.8
+set system host-name ex-edge2
+set system services telnet
+set system services ftp
+set system services ssh
+set system services web-management http interface ge-0/0/0.0
+set system syslog host 198.51.100.20 any any
+set system ntp server 198.51.100.1
+set snmp community public authorization read-only
+set firewall family inet filter EDGE-IN term allow-bgp from protocol tcp
+set firewall family inet filter EDGE-IN term allow-bgp then accept
+set firewall family inet filter EDGE-IN term deny then discard
+deactivate firewall family inet filter EDGE-IN term deny
+set firewall filter LEGACY term a then accept
