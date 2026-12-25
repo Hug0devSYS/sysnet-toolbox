@@ -41,6 +41,7 @@ TOOLS = {
     "cfg-vault": "Network configuration backup",
     "wg-audit": "WireGuard audit",
     "zonelint": "DNS zone file lint",
+    "netcfg-audit": "Network configuration compliance audit",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
