@@ -27,6 +27,11 @@ func TestParseTarget(t *testing.T) {
 		{"host:99999", "", 0, true},
 		{"bad host", "", 0, true},
 		{"x;rm -rf", "", 0, true},
+		{"-4", "", 0, true},
+		{"a..example", "", 0, true},
+		{"bad-.example", "", 0, true},
+		{"time.example.com.", "time.example.com.", 123, false},
+		{strings.Repeat("a", 64) + ".example", "", 0, true},
 		{"", "", 0, true},
 	}
 	for _, tc := range cases {
@@ -88,6 +93,13 @@ Time Remaining: 1023.1s
 Peer: time.windows.com,0x9
 State: Active
 `, "dc01.corp.example time.windows.com"},
+		{"ntpd family qualifiers", "server -4 ntp4.example iburst\npool -6 pool6.example\n", "ntp4.example pool6.example(pool)"},
+		{"openntpd", `# OpenNTPD
+servers pool.ntp.org
+server ntp1.example.com weight 5
+sensor *
+constraints from "https://www.google.com"
+`, "pool.ntp.org(pool) ntp1.example.com"},
 		{"w32time registry", "time.windows.com,0x9 ntp.example,0x1\n", "time.windows.com ntp.example"},
 	}
 	for _, tc := range cases {
@@ -108,6 +120,17 @@ State: Active
 	}
 	if _, err := ParseConfig(strings.NewReader("server a.example port nope\n"), "bad"); err == nil {
 		t.Error("bad port accepted")
+	}
+	if _, err := ParseConfig(strings.NewReader("server -4\n"), "bad"); err == nil {
+		t.Error("server with only a family qualifier accepted")
+	}
+	_, err := ParseConfig(strings.NewReader("sourcedir /run/chrony-dhcp\nconfdir /etc/chrony/conf.d\n"), "chrony.conf")
+	if err == nil || !strings.Contains(err.Error(), "confdir /etc/chrony/conf.d") || !strings.Contains(err.Error(), "--config") {
+		t.Errorf("chrony confdir hint: %v", err)
+	}
+	fam, _ := ParseConfig(strings.NewReader("server -6 a.example\nserver b.example\n"), "ntp.conf")
+	if fam[0].Family != IPv6 || fam[1].Family != Any {
+		t.Errorf("families %v %v", fam[0].Family, fam[1].Family)
 	}
 	specs, _ := ParseConfig(strings.NewReader("\n\nserver a.example\n"), "/etc/chrony.conf")
 	if specs[0].Origin != "/etc/chrony.conf:3" {
@@ -177,5 +200,15 @@ func TestExpand(t *testing.T) {
 	_, errs = Expand(context.Background(), []Spec{{Host: "192.0.2.1", Port: 123}}, IPv6, false, resolve)
 	if errs["192.0.2.1"] == nil {
 		t.Fatal("literal of excluded family accepted")
+	}
+	// ntpd "server -4 name": that name resolves in IPv4 only, the others are unaffected.
+	v4 := []Spec{{Host: "server.example", Port: 123, Family: IPv4, Origin: "ntp.conf:1"}, {Host: "pool.example", Port: 123}}
+	srcs, _ = Expand(context.Background(), v4, Any, false, resolve)
+	if got := addrs(srcs); got != "192.0.2.5:123 192.0.2.1:123" {
+		t.Fatalf("per-spec family: %s", got)
+	}
+	_, errs = Expand(context.Background(), v4, IPv6, false, resolve)
+	if e := errs["server.example"]; e == nil || !strings.Contains(e.Error(), "ntp.conf:1") {
+		t.Fatalf("conflicting families: %v", errs)
 	}
 }

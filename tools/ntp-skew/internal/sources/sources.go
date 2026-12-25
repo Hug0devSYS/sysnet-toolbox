@@ -23,6 +23,7 @@ type Spec struct {
 	Port   int
 	Pool   bool   // "pool" directive: every address is a separate source
 	Origin string // where it came from ("args", "/etc/chrony.conf:12")
+	Family Family // ntpd "server -4 name": resolve this name in one family only
 }
 
 func (s Spec) String() string {
@@ -80,6 +81,19 @@ func checkHost(h string) error {
 			return fmt.Errorf("unexpected character %q", c)
 		}
 	}
+	// Labels: not empty (one trailing dot of a FQDN allowed), at most 63
+	// octets, no leading or trailing hyphen. A leading hyphen would also be
+	// an ntpd option ("-4") taken for a name.
+	for i, label := range strings.Split(strings.TrimSuffix(h, "."), ".") {
+		switch {
+		case label == "":
+			return fmt.Errorf("empty label")
+		case len(label) > 63:
+			return fmt.Errorf("label %d longer than 63 characters", i+1)
+		case label[0] == '-' || label[len(label)-1] == '-':
+			return fmt.Errorf("label %q starts or ends with a hyphen", label)
+		}
+	}
 	return nil
 }
 
@@ -106,14 +120,17 @@ func ParseList(r io.Reader, name string) ([]Spec, error) {
 // ParseConfig extracts the servers of an NTP client configuration:
 //
 //   - chrony.conf / ntp.conf: "server", "pool" and "peer" directives
-//     (options after the name are ignored; ntpd reference clocks
-//     127.127.t.u are skipped, chrony "refclock" lines are not servers);
+//     (options after the name are ignored except "port"; ntpd "-4"/"-6"
+//     qualifiers restrict the resolution; ntpd reference clocks 127.127.t.u
+//     are skipped, chrony "refclock" lines are not servers);
+//   - OpenNTPD ntpd.conf: "server" and "servers" (every address, like a pool);
 //   - systemd-timesyncd.conf: "NTP=" and "FallbackNTP=" (FallbackNTP only
 //     when no NTP= is set, as timesyncd does);
 //   - a w32time peer list ("w32tm /query /peers" output or the NtpServer
 //     registry value: "a.example,0x9 b.example,0x9").
 func ParseConfig(r io.Reader, name string) ([]Spec, error) {
 	var direct, fallback []Spec
+	var elsewhere []string // chrony/ntpd directives that load servers from other files
 	sc := bufio.NewScanner(r)
 	ln := 0
 	for sc.Scan() {
@@ -127,26 +144,41 @@ func ParseConfig(r io.Reader, name string) ([]Spec, error) {
 		fields := strings.Fields(line)
 		key := strings.ToLower(fields[0])
 		switch {
-		case key == "server" || key == "pool" || key == "peer":
-			if len(fields) < 2 {
+		case key == "server" || key == "pool" || key == "peer" || key == "servers":
+			// ntpd: "server -4 name" / "pool -6 name" restrict the resolution.
+			fam, args := Any, fields[1:]
+			for len(args) > 0 && (args[0] == "-4" || args[0] == "-6") {
+				if args[0] == "-4" {
+					fam = IPv4
+				} else {
+					fam = IPv6
+				}
+				args = args[1:]
+			}
+			if len(args) == 0 {
 				return nil, fmt.Errorf("%s: %s without a name", origin, key)
 			}
-			if strings.HasPrefix(fields[1], "127.127.") {
+			if strings.HasPrefix(args[0], "127.127.") {
 				continue // ntpd reference clock driver
 			}
-			s, err := ParseTarget(fields[1], origin)
+			s, err := ParseTarget(args[0], origin)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %v", origin, err)
 			}
-			if p := optionValue(fields[2:], "port"); p != "" {
+			s.Family = fam
+			if p := optionValue(args[1:], "port"); p != "" {
 				port, err := strconv.Atoi(p)
 				if err != nil || port < 1 || port > 65535 {
 					return nil, fmt.Errorf("%s: invalid port %q", origin, p)
 				}
 				s.Port = port
 			}
-			s.Pool = key == "pool"
+			s.Pool = key == "pool" || key == "servers" // OpenNTPD "servers": every address
 			direct = append(direct, s)
+		case key == "include" || key == "includefile" || key == "confdir" || key == "sourcedir":
+			if len(fields) > 1 {
+				elsewhere = append(elsewhere, key+" "+strings.Join(fields[1:], " "))
+			}
 		case isTimesyncdKey(line):
 			k, v, _ := strings.Cut(line, "=")
 			var specs []Spec
@@ -191,6 +223,10 @@ func ParseConfig(r io.Reader, name string) ([]Spec, error) {
 		direct = fallback
 	}
 	if len(direct) == 0 {
+		if len(elsewhere) > 0 {
+			return nil, fmt.Errorf("%s: no NTP server in this file; it loads others (%s): pass those files with --config too",
+				name, strings.Join(elsewhere, "; "))
+		}
 		return nil, fmt.Errorf("%s: no NTP server found (server/pool/peer, NTP=, or a w32time peer list)", name)
 	}
 	return direct, nil
@@ -262,6 +298,14 @@ func Expand(ctx context.Context, specs []Spec, fam Family, all bool, resolve Res
 		out = append(out, Source{Spec: s, Addr: ap})
 	}
 	for _, s := range specs {
+		fam := fam
+		if s.Family != Any {
+			if fam != Any && fam != s.Family {
+				errs[s.String()] = fmt.Errorf("configured for the other address family (%s), excluded by -4/-6", s.Origin)
+				continue
+			}
+			fam = s.Family
+		}
 		if a, err := netip.ParseAddr(s.Host); err == nil {
 			a = a.Unmap()
 			if fam == IPv4 && !a.Is4() || fam == IPv6 && a.Is4() {

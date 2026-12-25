@@ -103,9 +103,15 @@ vote) unless it comes from a `pool` directive or `--all-addresses` is
 given; the same address is never measured twice.
 
 `--config` reads the servers of an NTP client configuration: chrony and
-ntpd (`server`, `pool`, `peer`, with `port`; reference clocks are skipped),
-systemd-timesyncd (`NTP=`, else `FallbackNTP=`), and Windows peer lists
-(output of `w32tm /query /peers`, or the `NtpServer` registry value).
+ntpd (`server`, `pool`, `peer`, with `port`; reference clocks are skipped;
+the ntpd `-4`/`-6` qualifiers of `server -4 name` restrict the resolution of
+that name), OpenNTPD (`server`, and `servers`, which uses every address
+like a pool), systemd-timesyncd (`NTP=`, else `FallbackNTP=`), and Windows
+peer lists (output of `w32tm /query /peers`, or the `NtpServer` registry
+value). `include`, `confdir` and `sourcedir` are not followed: when a file
+has no server but such a directive, the error names it so that the files it
+loads can be passed with `--config` (Debian's chrony keeps its sources in
+`/etc/chrony/sources.d/*.sources`).
 `--system` reads every one of `/etc/chrony.conf`, `/etc/chrony/chrony.conf`,
 `/etc/ntp.conf`, `/etc/ntpsec/ntp.conf`, `/etc/openntpd/ntpd.conf` and
 `/etc/systemd/timesyncd.conf` that exists.
