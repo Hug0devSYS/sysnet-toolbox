@@ -7,6 +7,53 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-25
+
+### Added
+
+- **netcfg-audit 0.1.0** (Python, PyYAML + netcfg-diff): policy-as-code
+  compliance audit of saved network configurations.
+  - Rules in YAML evaluated on the configuration tree built by netcfg-diff's
+    parsers (Cisco IOS/IOS-XE/NX-OS/IOS-XR, Arista EOS, Junos brace and set
+    format, FortiOS): paths of per-level regular expressions, `**` for any
+    depth, Junos paths written like `set` commands (whole-token matching),
+    alternatives with `select: {any: [...]}`.
+  - Filters `where` (`has`, `lacks`, `text`, `not_text`) and `skip_if`;
+    assertions `expect: present|absent`, `count`, `require`, `forbid`,
+    `values` (`equal`, `include`, `only`, `exclude` against literal lists or
+    variables, IP addresses and prefixes compared canonically) and `last`
+    (final Junos filter term, last ACL entry).
+  - Variables for golden lists (policy files or `--var`); rules whose
+    variable is not set are skipped, not failed.
+  - Waivers matched on rule id, device name and finding location, with a
+    mandatory reason and an optional expiry date; expired and unused waivers
+    are reported.
+  - Built-in packs `cisco-ios` (21 rules), `junos` (9) and `fortios` (8),
+    each tested against a compliant and a non-compliant fixture.
+  - Text (bounded findings per rule, control characters escaped), summary,
+    JSON and JUnit output (findings below `--fail-on` kept out of
+    `<failure>`); exit codes 0/1/2/3, a device that could not be parsed is
+    never reported as passing.
+  - Secrets masked in `presence` mode before evaluation; inactive Junos
+    statements ignored unless `--include-inactive`.
+- **ntp-skew 0.1.1**: OpenNTPD `servers` directive (every address, like a
+  pool); ntpd `server -4 name` / `pool -6 name` qualifiers restrict the
+  resolution of that name.
+- **sysnet-presence 0.1.13**: description for `netcfg-audit`.
+
+### Fixed
+
+- **ntp-skew 0.1.1**: `--system` and `--config` found no server in the
+  default OpenNTPD configuration (`servers pool.ntp.org`), and `server -4
+  name` was read as a server named `-4`.
+- **ntp-skew 0.1.1**: host names with empty labels (`a..example`), labels
+  longer than 63 characters or starting/ending with a hyphen were accepted
+  and only failed at resolution time.
+- **ntp-skew 0.1.1**: a chrony or ntpd file that loads its servers from
+  elsewhere (`include`, `confdir`, `sourcedir`, Debian's
+  `/etc/chrony/sources.d`) failed with a bare "no NTP server found"; the
+  error now names those directives.
+
 ## 2026-12-23
 
 ### Added
