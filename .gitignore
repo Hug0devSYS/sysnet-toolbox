@@ -4,6 +4,7 @@
 tools/*/dist/
 tools/dnsdoctor/dnsdoctor
 tools/tlsaudit/tlsaudit
+tools/dns-cutover-check/dns-cutover-check
 *.exe
 *.test
 *.out
