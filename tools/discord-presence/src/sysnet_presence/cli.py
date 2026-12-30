@@ -42,6 +42,7 @@ TOOLS = {
     "wg-audit": "WireGuard audit",
     "zonelint": "DNS zone file lint",
     "netcfg-audit": "Network configuration compliance audit",
+    "dns-cutover-check": "DNS provider cut-over check",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
