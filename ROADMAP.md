@@ -28,7 +28,6 @@ in table order).
 |------|----------|----------|----------------|--------|
 | `conntrack-watch` | Bash | P3 | Watch Linux conntrack table usage (`nf_conntrack_count` vs `_max`), forecast exhaustion, report top source/destination tuples and per-state counts; Nagios/Prometheus textfile output. | S |
 | `l2-guard` | Python | P3 | Passive ARP/NDP monitoring on a segment: duplicate IP addresses, default-gateway MAC changes, unexpected IPv6 router advertisements (rogue RA), flip-flopping hosts; syslog/JSON alerts. Complements `rogue-dhcp`. | S |
-| `dns-cutover-check` | Go | P2 | Pre-flight check before moving a zone to a new DNS provider or primary: queries every name and type from a zone file or AXFR against the old and the new authoritative servers and compares RRsets, TTLs, SOA/NS, wildcard and CNAME behaviour, DNSSEC state (DS at the parent vs keys served by the new provider); reports what would break when the delegation is switched. Reuses dnsdoctor's wire format and transport. | M |
 | `pki-health` | Go | P3 | Health of an internal PKI's revocation infrastructure: fetch every CRL Distribution Point and AIA URL (HTTP and LDAP) found in a CA chain or a set of certificates, check reachability, CRL signature, `nextUpdate` margin, delta CRLs, OCSP responder signature and freshness; Nagios/Prometheus output. Complements `tlsaudit` (endpoints) and `cert-inventory` (stores). | M |
 | `bond-check` | Bash | P3 | Health check for Linux bonding/LACP and teaming without dependencies: parses `/proc/net/bonding/*` and `ip -d link` to detect inactive or flapping slaves, LACP partner MAC/key/aggregator mismatches (one switch port in a different LAG), speed/duplex mismatches between members, `miimon` disabled; Nagios output and exit codes. | S |
 | `flowtrace` | Go | P2 | ECMP-aware path tracing without privileges (Paris/Dublin-traceroute style, IP_RECVERR like `tracepath`): varies the 5-tuple to enumerate the parallel paths of a load-balanced network, reports per-path hops, loss and RTT, and locates which ECMP member or hop silently drops oversized packets (reuses `pmtud-probe`'s probe engine, whose black-hole verdict cannot tell which hop is at fault). | M |
@@ -79,6 +78,9 @@ in table order).
 | `resolver-audit` | Go | P2 | Health and hardening of your own recursive resolvers (Unbound, BIND, Knot Resolver, Windows DNS, dnsmasq forwarders), the piece between `resolv-audit` (clients) and `dnsdoctor` (authoritative side): DNSSEC validation really enforced (a deliberately broken test zone must give SERVFAIL, a valid one the AD bit), source port and query ID randomisation measured over a burst of queries, QNAME minimisation and 0x20 behaviour, EDNS buffer ≤ 1232 and TCP fallback, recursion offered to unexpected source networks (tested from the run host only), negative trust anchors and forward zones that override public answers, answer consistency and latency between the resolvers of one site; text/JSON, Nagios exit codes. | M |
 | `fw-object-hygiene` | Python | P3 | Clean-up report for firewall object databases in saved configurations (FortiOS, Junos SRX, Cisco ASA object/object-group, Palo Alto set format), reusing `netcfg-diff`'s parsers: address and service objects or groups referenced by no policy, NAT rule or other group, duplicates (same address or port range under different names), empty and deeply nested groups, objects whose name contradicts their value (`srv-web-10.1.1.5` → 10.1.1.6), FQDN objects that no longer resolve; read-only, JSON output and per-platform delete commands printed for review, never applied. | S |
 | `netcfg-audit` packs | Python | P2 | Extend `netcfg-audit` with built-in packs for NX-OS, IOS-XR and Arista EOS (management plane, CoPP present, AAA, SSH/NTP/syslog golden lists, BFD/BGP session hardening such as `password` or TCP-AO and `maximum-prefix` on every eBGP neighbour), and CIS benchmark references on the existing IOS rules, each pack tested with good/bad fixtures like the current ones. | S |
+| `kernel-net-triage` | Bash | P2 | Linux network stack counters that explain "the app is slow / drops connections" without a packet capture, dependency-free (`nstat -az`/`/proc/net/{snmp,netstat}`, `ss -tim`, `/proc/net/softnet_stat`): deltas over an interval for listen-queue overflows and SYN drops (somaxconn/backlog too small), SYN cookies sent, TCP retransmits/timeouts and RTO per peer, UDP receive-buffer errors (`RcvbufErrors`), TCP memory pressure and orphans, softirq backlog drops (`netdev_max_backlog`), `rp_filter` drops on asymmetric paths; each counter mapped to the sysctl or application setting to look at, with the current value; text/JSON and Nagios exit codes, read-only. | S |
+| `kerberos-audit` | PowerShell | P2 | Kerberos health of an Active Directory domain through the ActiveDirectory module (read-only): duplicate SPNs (the classic `KRB_AP_ERR_MODIFIED`, like `setspn -X`), SPNs on user accounts and their encryption types (RC4-only service accounts, which break as Microsoft phases RC4 out of the Kerberos defaults; accounts without AES keys because the password predates the 2008 functional level), `msDS-SupportedEncryptionTypes` inconsistent between DCs and services, accounts with DES or "do not require pre-authentication", unconstrained delegation outside DCs, `krbtgt` password age; CSV/JSON report and remediation hints, never changes an account. | M |
+| `dns-cutover-check` reference mode | Go | P3 | Extend `dns-cutover-check` with `--reference zone-file` (compare the new servers against the zone file when the old provider is already gone or cannot be trusted) and `--both-ways` (AXFR or names from both sides, so records that exist only at the new provider are found too), plus a Markdown report for change tickets. | S |
 
 ## Done
 
@@ -105,6 +107,7 @@ in table order).
 | 18 | [`wg-audit`](tools/wg-audit/) | Python | 0.1.0 | 2026-12-18 |
 | 19 | [`zonelint`](tools/zonelint/) | Go | 0.1.0 | 2026-12-23 |
 | 20 | [`netcfg-audit`](tools/netcfg-audit/) | Python | 0.1.0 | 2026-12-25 |
+| 21 | [`dns-cutover-check`](tools/dns-cutover-check/) | Go | 0.1.0 | 2026-12-30 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -263,6 +266,15 @@ assertions, golden-list comparison of values (IP-aware), last-entry checks
 (final filter term, last ACL entry), variables, justified and expiring
 waivers; built-in `cisco-ios`, `junos` and `fortios` packs; text, summary,
 JSON and JUnit output; secrets masked before evaluation.
+
+`dns-cutover-check` — pre-flight check before moving a zone to new
+authoritative servers: every name and type from a zone file, AXFR or name
+list asked to every old and new server (plus alias, empty non-terminal and
+random wildcard probes) and compared as resolvers will see it after the
+switch — missing/different RRsets, NXDOMAIN cuts, CNAME flattening, TTLs,
+referrals, SOA/apex NS — and the DNSSEC transition: DS at the parent against
+the new DNSKEYs, DNSKEY/SOA signatures, RFC 8901 multi-signer ZSK
+cross-publication, DS to publish when going signed.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

@@ -7,6 +7,52 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2026-12-30
+
+### Added
+
+- **dns-cutover-check 0.1.0** (Go, standard library only): pre-flight check
+  before moving a DNS zone to new authoritative servers.
+  - Names from a zone file (zonelint's parser: `$INCLUDE`, `$GENERATE`,
+    RFC 3597), an AXFR (RFC 5936, bounded) or a `name [TYPE...]` list;
+    every (name, type) asked non-recursively to every address of every old
+    and new server, rate-limited and in parallel.
+  - RRset comparison independent of order, case and name compression (NS,
+    CNAME, MX, PTR, SRV, DNAME decoded); findings for missing, different
+    and extra records, TTL changes, TXT re-splitting, NXDOMAIN on empty
+    non-terminals (RFC 8020), NXDOMAIN/NODATA changes, CNAME flattening
+    (extra `A` query per CNAME owner), sub-delegations (referrals), and
+    random-name probes below the apex and each wildcard parent.
+  - Apex checks: servers that do not serve the zone (timeout, REFUSED,
+    SERVFAIL, lame), SOA serials and negative TTL, serial drift between new
+    servers, new apex NS still naming the old provider or not matching
+    `--new`.
+  - Parent zone found through the resolver (or `--parent-server`): current
+    delegation and its TTL (how long the old provider must keep serving),
+    old servers not delegated to, DS records.
+  - DNSSEC transition: DS without DNSKEY on the new side, DS matching no
+    key that signs the new DNSKEY RRset, DNSKEY/SOA signatures that do not
+    validate, RFC 8901 multi-signer ZSK cross-publication in both
+    directions, DS records to publish when the new provider signs an
+    unsigned delegation.
+  - Text report with a verdict (bounded per check), full JSON, Nagios exit
+    codes 0/1/2/3; servers unreachable for lack of IPv6 reported as
+    skipped, `-4`/`-6`.
+- **sysnet-presence 0.1.14**: description for `dns-cutover-check`.
+
+### Fixed
+
+- **rogue-dhcp 0.1.1**: a live capture stopped with a traceback when the
+  link went down (`ENETDOWN` from the packet socket after a cable pull,
+  switch reboot or VM migration); `--follow` now keeps listening, resumes
+  when the link is back and notes how often it happened. Other receive
+  errors exit with code 3 and a message instead of a traceback.
+- **rogue-dhcp 0.1.1**: memory grew without limit in long `--follow` runs
+  (every server message and every `--write` frame was kept); per-server
+  history is now capped at 50 messages, the `--verbose` list at 10,000 and
+  `--write` at 100,000 frames, with a note when a cap is reached. The
+  `messages` count in the report stays exact.
+
 ## 2026-12-25
 
 ### Added

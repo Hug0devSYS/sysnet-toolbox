@@ -218,6 +218,17 @@
       ],
       "result": "success",
       "notes": "netcfg-audit 0.1.0 (P2, next new idea in table order) built on netcfg-diff parsers (imported, tested against the local checkout through pytest pythonpath; installed from git by pip like wg-audit/nftlint) + PyYAML: ruff and 95 pytest tests pass (rule validation, selection/where/values/last/waivers engine tests, every pack rule fails on a bad fixture and passes on a good one for IOS, Junos and FortiOS, CLI exit codes, JSON, JUnit, terminal-escape neutralisation, NX-OS/EOS detection). Scale: 20k-interface IOS config with the cisco-ios pack in ~1.4 s. Design decisions: Junos paths split on whitespace with whole-token matching, other families search per line; rules without vendors must compile for at least one family and report an error elsewhere; missing variables skip the rule; exit 3 (input/rule error) wins over 1; waivers need a reason, expire, and unused ones are reported; secrets masked in presence mode, so secret values cannot be checked (cfg-secrets-audit idea covers that). ntp-skew maintenance (0.1.1): OpenNTPD servers directive, ntpd -4/-6 qualifiers with per-spec family, hostname label validation, include/confdir/sourcedir hint; gofmt/vet/test -race pass. sysnet-presence 0.1.13: netcfg-audit description. New ideas: resolver-audit, fw-object-hygiene, netcfg-audit packs (NX-OS/IOS-XR/EOS). Next run: new tool dns-cutover-check (P2, next in table order) + maintenance of rogue-dhcp (oldest with pmtud-probe, 2026-11-25; rogue-dhcp never maintained)."
+    },
+    {
+      "date": "2026-12-30",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "dns-cutover-check",
+        "rogue-dhcp",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "dns-cutover-check 0.1.0 (P2, next new idea in table order): Go stdlib only; dnswire copied from mail-dns-audit and extended with PTR/SRV/DNAME/AXFR, transport/dnssec/fakedns from dnsdoctor (transport + AXFR, fakedns + RFC 4592 wildcards), zone/dnsname from zonelint. gofmt/vet/test -race pass (plan, every comparison check, apex/serial/NS, parent via resolver stub and direct, DNSSEC unsigned/mismatch/expired/multi-signer/DS-to-publish, AXFR over real TCP, CLI exit codes, JSON, -4, IPv6 unreachable). Smoke test over real UDP sockets against an in-process fake server; no external DNS reachable from the sandbox. Design decisions: old servers are the reference (first usable answer), new servers grouped by identical answer, unusable new servers excluded after the apex SOA check to avoid noise, CNAME-type NODATA on the new side counted as flattening (warning), DS match requires the key to sign the DNSKEY RRset, NSEC/NSEC3 proofs not validated (dnsdoctor does it after the switch). rogue-dhcp maintenance (0.1.1): ENETDOWN/ENXIO/ENOBUFS survive in recv, other receive errors become CaptureError (exit 3), bounded memory for --follow (deque observations 10k, 50 offers per server, --write 100k frames) with notes; 4 new tests, ruff/format/pytest pass (131). New ideas: kernel-net-triage (Bash P2), kerberos-audit (PowerShell P2), dns-cutover-check reference mode (P3). Next run: new tool = first remaining P2 row of the new-ideas table (acl-whatif) + maintenance of pmtud-probe (oldest, 2026-11-25)."
     }
   ],
   "tools": {
@@ -247,9 +258,9 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-25",
+      "last_maintenance": "2026-12-30",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
@@ -290,9 +301,9 @@
     },
     "rogue-dhcp": {
       "language": "Python",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "created": "2026-11-25",
-      "last_maintenance": "2026-11-25"
+      "last_maintenance": "2026-12-30"
     },
     "disk-forecast": {
       "language": "Bash",
@@ -347,6 +358,12 @@
       "version": "0.1.0",
       "created": "2026-12-25",
       "last_maintenance": "2026-12-25"
+    },
+    "dns-cutover-check": {
+      "language": "Go",
+      "version": "0.1.0",
+      "created": "2026-12-30",
+      "last_maintenance": "2026-12-30"
     }
   }
 }
