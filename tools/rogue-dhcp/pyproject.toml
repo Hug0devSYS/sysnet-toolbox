@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rogue-dhcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Detect unauthorised DHCPv4 and DHCPv6 servers by passive listening or a lease-free probe."
 readme = "README.md"
 license = { text = "MIT" }

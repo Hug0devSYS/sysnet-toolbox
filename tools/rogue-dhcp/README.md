@@ -213,6 +213,18 @@ $ echo $?
 `--follow` ends normally on SIGINT/SIGTERM and exits with the code of the
 findings.
 
+### Long-running watches
+
+`--follow` is meant to run as a service for months, so its memory is
+bounded: the per-server state keeps the last 50 messages of each server
+(enough for the configuration it hands out and for `--verbose`), the
+`--verbose` listing keeps the last 10,000 messages (message counters are
+always complete), and `--write` saves at most the first 100,000 frames — a
+note says when a limit was reached. A link that goes down (cable pulled,
+switch reboot, VM migration) no longer stops the capture: `ENETDOWN` is
+counted, listening resumes when the link comes back, and the report notes
+how many times it happened.
+
 ## Testing
 
 ```sh

@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import ipaddress
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Set, Tuple, Union
+from typing import Deque, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 from . import dhcp4, dhcp6
 from .packet import DecodeError, UdpDatagram, decode_frame, parse_mac
 
 SEVERITIES = ("info", "warning", "critical")
 SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
+
+# Memory bounds for long --follow runs.
+MAX_OBSERVATIONS = 10_000
+MAX_OFFERS_PER_SERVER = 50
 
 IPNet = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 
@@ -156,7 +160,8 @@ class Server:
     first_seen: float = 0.0
     last_seen: float = 0.0
     answered_probe: bool = False
-    offers: List[Observation] = field(default_factory=list)
+    # Only the most recent messages are kept: --follow runs for months.
+    offers: Deque[Observation] = field(default_factory=lambda: deque(maxlen=MAX_OFFERS_PER_SERVER))
     status: str = "unknown"  # authorized / rogue / unknown
     reasons: List[str] = field(default_factory=list)
 
@@ -246,10 +251,13 @@ class Finding:
 class Collector:
     """Accumulates decoded server messages."""
 
-    def __init__(self, families: Iterable[int] = (4, 6)) -> None:
+    def __init__(self, families: Iterable[int] = (4, 6), max_observations: int = MAX_OBSERVATIONS) -> None:
         self.families = set(families)
         self.servers: Dict[Tuple[int, str], Server] = {}
-        self.observations: List[Observation] = []
+        # The most recent server messages (for --verbose); total_messages
+        # counts all of them.
+        self.observations: Deque[Observation] = deque(maxlen=max_observations)
+        self.total_messages = 0
         self.decode_errors: Counter = Counter()
         self.client_messages = 0
         self.probe_xids: Dict[int, Set[int]] = {4: set(), 6: set()}
@@ -369,8 +377,13 @@ class Collector:
         )
         return obs, self._record(obs)
 
+    @property
+    def dropped_observations(self) -> int:
+        return self.total_messages - len(self.observations)
+
     def _record(self, obs: Observation) -> bool:
         self.observations.append(obs)
+        self.total_messages += 1
         key = (obs.family, obs.identity)
         new = key not in self.servers
         srv = self.servers.get(key)

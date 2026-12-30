@@ -117,7 +117,13 @@ def interface_state(ifname: str) -> str:
         return "unknown"
 
 
+# recv() errors that only mean "the link is (or was) down".
+TRANSIENT_ERRNOS = frozenset({errno.ENETDOWN, errno.ENXIO, errno.ENOBUFS})
+
+
 class LiveCapture:
+    link_errors = 0
+
     def __init__(self, ifname: str, promisc: bool = False) -> None:
         self.ifname = ifname
         try:
@@ -170,10 +176,23 @@ class LiveCapture:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None
-            ready, _, _ = select.select([self.sock], [], [], remaining)
-            if not ready:
-                return None
-            data, addr = self.sock.recvfrom(65535)
+            try:
+                ready, _, _ = select.select([self.sock], [], [], remaining)
+                if not ready:
+                    return None
+                data, addr = self.sock.recvfrom(65535)
+            except InterruptedError:
+                continue
+            except OSError as exc:
+                if exc.errno in TRANSIENT_ERRNOS:
+                    # The link went down (cable, switch reboot, VM migration):
+                    # AF_PACKET reports it once, then capture resumes when the
+                    # link comes back. Keep listening instead of dying.
+                    self.link_errors += 1
+                    time.sleep(min(max(remaining, 0.0), 0.5))
+                    continue
+                msg = f"{self.ifname}: receive failed: {exc.strerror or exc}"
+                raise CaptureError(exc.errno or errno.EIO, msg) from exc
             if len(addr) > 2 and addr[2] == PACKET_OUTGOING:
                 continue  # our own probe
             return time.time(), data

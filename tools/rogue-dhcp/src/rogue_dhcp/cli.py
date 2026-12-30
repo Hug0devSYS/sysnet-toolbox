@@ -33,6 +33,9 @@ from .report import event_line, render_json, render_text
 
 EXIT_OK, EXIT_WARNING, EXIT_CRITICAL, EXIT_UNKNOWN = 0, 1, 2, 3
 
+# --write keeps frames in memory until the end of the run.
+MAX_WRITTEN_FRAMES = 100_000
+
 DESCRIPTION = """\
 Detect unauthorised DHCPv4 and DHCPv6 servers on a LAN segment.
 
@@ -240,6 +243,14 @@ def main(
     interrupted = False
     probed: List[int] = []
 
+    write_dropped = [0]
+
+    def keep_frame(ts: float, frame: bytes) -> None:
+        if len(written) < MAX_WRITTEN_FRAMES:
+            written.append((ts, frame))
+        else:
+            write_dropped[0] += 1
+
     def on_server(obs, new) -> None:
         if not new or not args.follow:
             return
@@ -257,7 +268,7 @@ def main(
                 for ts, linktype, frame in read_records(fh):
                     res = collector.feed_frame(ts, frame, linktype)
                     if res and args.write:
-                        written.append((ts, frame))
+                        keep_frame(ts, frame)
         except PcapError as exc:
             return err(f"{args.pcap}: {exc}")
         except (OSError, EOFError) as exc:
@@ -317,7 +328,7 @@ def main(
                 res = collector.feed_frame(ts, frame)
                 if res:
                     if args.write:
-                        written.append((ts, frame))
+                        keep_frame(ts, frame)
                     on_server(*res)
         except _Stop:
             interrupted = True
@@ -325,12 +336,20 @@ def main(
             return err(exc.strerror or str(exc))
         finally:
             if cap is not None:
+                if getattr(cap, "link_errors", 0):
+                    notes.append(f"{ifname}: link went down {cap.link_errors} time(s) during the capture")
                 cap.close()
             for sig, handler in old_handlers.items():
                 signal.signal(sig, handler)
         if interrupted and args.follow:
             interrupted = False  # Ctrl-C is how --follow ends
 
+    if write_dropped[0]:
+        notes.append(
+            f"--write: only the first {MAX_WRITTEN_FRAMES} frames were saved ({write_dropped[0]} dropped)"
+        )
+    if collector.dropped_observations and args.verbose:
+        notes.append(f"--verbose: only the last {len(collector.observations)} messages are listed")
     if args.write:
         try:
             write_pcap(args.write, written)
@@ -344,7 +363,7 @@ def main(
     servers = sorted(collector.servers.values(), key=lambda s: (s.family, s.status != "rogue", s.first_seen))
     meta.update(
         {
-            "messages": len(collector.observations),
+            "messages": collector.total_messages,
             "interrupted": interrupted,
             "allow_list": allow.sources,
             "families": [f"DHCPv{f}" for f in families],
