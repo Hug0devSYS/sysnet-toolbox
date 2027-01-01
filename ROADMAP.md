@@ -30,7 +30,6 @@ in table order).
 | `l2-guard` | Python | P3 | Passive ARP/NDP monitoring on a segment: duplicate IP addresses, default-gateway MAC changes, unexpected IPv6 router advertisements (rogue RA), flip-flopping hosts; syslog/JSON alerts. Complements `rogue-dhcp`. | S |
 | `pki-health` | Go | P3 | Health of an internal PKI's revocation infrastructure: fetch every CRL Distribution Point and AIA URL (HTTP and LDAP) found in a CA chain or a set of certificates, check reachability, CRL signature, `nextUpdate` margin, delta CRLs, OCSP responder signature and freshness; Nagios/Prometheus output. Complements `tlsaudit` (endpoints) and `cert-inventory` (stores). | M |
 | `bond-check` | Bash | P3 | Health check for Linux bonding/LACP and teaming without dependencies: parses `/proc/net/bonding/*` and `ip -d link` to detect inactive or flapping slaves, LACP partner MAC/key/aggregator mismatches (one switch port in a different LAG), speed/duplex mismatches between members, `miimon` disabled; Nagios output and exit codes. | S |
-| `flowtrace` | Go | P2 | ECMP-aware path tracing without privileges (Paris/Dublin-traceroute style, IP_RECVERR like `tracepath`): varies the 5-tuple to enumerate the parallel paths of a load-balanced network, reports per-path hops, loss and RTT, and locates which ECMP member or hop silently drops oversized packets (reuses `pmtud-probe`'s probe engine, whose black-hole verdict cannot tell which hop is at fault). | M |
 | `ipam-drift` | Python | P2 | Reconcile IPAM with reality: NetBox (API or CSV export) against live ARP/ND tables (SNMP `ipNetToPhysicalTable` or `ip neigh` dumps) and DNS PTR records; reports undocumented addresses in use, stale reservations never seen, MAC changes on documented hosts, PTR records that disagree with NetBox `dns_name`, and duplicate addresses across VRFs. Read-only towards NetBox and the network. | M |
 | `fhrp-watch` | Python | P3 | Passive VRRP v2/v3, HSRP v1/v2 and CARP advertisement monitoring on a segment: several masters for one group (split brain), unexpected master changes, priority/preempt/timer mismatches between peers, VRID/group collisions, plaintext or missing authentication; JSON/syslog alerts and Nagios exit codes. Needs CAP_NET_RAW (documented), listens only. | S |
 | `stp-audit` | Python | P2 | Spanning-tree health over SNMP (BRIDGE-MIB, RSTP-MIB, IEEE8021-MSTP-MIB, Cisco PVST via `community@vlan` contexts): every switch agrees on the same root bridge and it is the intended one (priority plan), unexpected root or secondary root, topology-change counters and recent TCs (flapping edge ports), blocked/alternate ports drawn on the `lldp-mapper` graph, edge ports without BPDU guard where the MIB exposes it, mismatched STP modes between neighbours. Reuses lldp-mapper's SNMP client and topology. | M |
@@ -81,6 +80,9 @@ in table order).
 | `kernel-net-triage` | Bash | P2 | Linux network stack counters that explain "the app is slow / drops connections" without a packet capture, dependency-free (`nstat -az`/`/proc/net/{snmp,netstat}`, `ss -tim`, `/proc/net/softnet_stat`): deltas over an interval for listen-queue overflows and SYN drops (somaxconn/backlog too small), SYN cookies sent, TCP retransmits/timeouts and RTO per peer, UDP receive-buffer errors (`RcvbufErrors`), TCP memory pressure and orphans, softirq backlog drops (`netdev_max_backlog`), `rp_filter` drops on asymmetric paths; each counter mapped to the sysctl or application setting to look at, with the current value; text/JSON and Nagios exit codes, read-only. | S |
 | `kerberos-audit` | PowerShell | P2 | Kerberos health of an Active Directory domain through the ActiveDirectory module (read-only): duplicate SPNs (the classic `KRB_AP_ERR_MODIFIED`, like `setspn -X`), SPNs on user accounts and their encryption types (RC4-only service accounts, which break as Microsoft phases RC4 out of the Kerberos defaults; accounts without AES keys because the password predates the 2008 functional level), `msDS-SupportedEncryptionTypes` inconsistent between DCs and services, accounts with DES or "do not require pre-authentication", unconstrained delegation outside DCs, `krbtgt` password age; CSV/JSON report and remediation hints, never changes an account. | M |
 | `dns-cutover-check` reference mode | Go | P3 | Extend `dns-cutover-check` with `--reference zone-file` (compare the new servers against the zone file when the old provider is already gone or cannot be trusted) and `--both-ways` (AXFR or names from both sides, so records that exist only at the new provider are found too), plus a Markdown report for change tickets. | S |
+| `vxlan-evpn-audit` | Python | P2 | Consistency of a VXLAN/EVPN data-centre fabric from saved leaf/spine configurations (NX-OS, EOS, Junos, Cumulus/FRR; reusing `netcfg-diff`'s parsers) and optional `show bgp l2vpn evpn` / `show nve` JSON: VLAN↔L2VNI and VRF↔L3VNI mappings that differ between leaves, route-target import/export mismatches (auto vs manual RTs, ESI/EVI), anycast gateway MAC and SVI addresses not identical everywhere, NVE source loopbacks not advertised in the underlay, underlay MTU below overlay MTU + 50 bytes (the silent large-packet loss `flowtrace --mtu` then locates), ARP suppression and BUM replication mode inconsistent; per-VNI report, JSON and Nagios exit codes. Offline, read-only. | M |
+| `laps-audit` | PowerShell | P2 | Audit of local administrator password management in Active Directory (read-only, ActiveDirectory module): computers without a Windows LAPS or legacy LAPS password, passwords past their expiration (the client stopped rotating: GPO not applied, machine offline), legacy and Windows LAPS mixed on the same OUs, password encryption disabled, the principals that can read `msLAPS-Password` / `ms-Mcs-AdmPwd` per OU (extended rights and inherited ACEs, too-wide groups), DSRM password backup on domain controllers; CSV/JSON report and remediation hints, never reads a password value. | M |
+| `dns64-check` | Go | P3 | IPv6-only and NAT64 health from a client network: NAT64 prefix discovery (RFC 7050 `ipv4only.arpa`, PREF64 RA option RFC 8781 from `rdisc`-style listening where permitted) and agreement between the two, DNS64 synthesis correctness (synthesised AAAA for IPv4-only names, no synthesis when real AAAA exist, DNSSEC-validating clients and `DO` bit behaviour), excluded ranges (RFC 6147 section 5.1.4), reachability and MTU through the NAT64 to IPv4 literals and reference hosts (reusing `pmtud-probe`), 464XLAT/CLAT presence on the host; text/JSON, Nagios exit codes. | M |
 
 ## Done
 
@@ -108,6 +110,7 @@ in table order).
 | 19 | [`zonelint`](tools/zonelint/) | Go | 0.1.0 | 2026-12-23 |
 | 20 | [`netcfg-audit`](tools/netcfg-audit/) | Python | 0.1.0 | 2026-12-25 |
 | 21 | [`dns-cutover-check`](tools/dns-cutover-check/) | Go | 0.1.0 | 2026-12-30 |
+| 22 | [`flowtrace`](tools/flowtrace/) | Go | 0.1.0 | 2027-01-01 |
 
 `dnsdoctor` — end-to-end DNS diagnostics: iterative resolution from the root,
 lame delegations, parent/child NS consistency, SOA serial drift between
@@ -275,6 +278,15 @@ switch — missing/different RRsets, NXDOMAIN cuts, CNAME flattening, TTLs,
 referrals, SOA/apex NS — and the DNSSEC transition: DS at the parent against
 the new DNSKEYs, DNSKEY/SOA signatures, RFC 8901 multi-signer ZSK
 cross-publication, DS to publish when going signed.
+
+`flowtrace` — ECMP-aware path tracing without privileges: many fixed
+flows (Paris traceroute; UDP with a fixed source port, or ICMP with a fixed
+identifier and constant checksum), grouped into the distinct load-balanced
+paths with silent hops as wildcards; paths that never reach the target
+(verified with full-TTL probes), filtering that differs between members,
+per-packet balancing, routing loops, MDA confidence per fan-out; `--mtu`
+measures every path's MTU and walks the failing size hop by hop to locate a
+PMTUD black hole between two routers.
 
 `sysnet-presence` — out-of-backlog addition requested by the owner: Discord
 Rich Presence wrapper showing the running toolbox tool with the logo.

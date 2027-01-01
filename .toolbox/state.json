@@ -229,6 +229,17 @@
       ],
       "result": "success",
       "notes": "dns-cutover-check 0.1.0 (P2, next new idea in table order): Go stdlib only; dnswire copied from mail-dns-audit and extended with PTR/SRV/DNAME/AXFR, transport/dnssec/fakedns from dnsdoctor (transport + AXFR, fakedns + RFC 4592 wildcards), zone/dnsname from zonelint. gofmt/vet/test -race pass (plan, every comparison check, apex/serial/NS, parent via resolver stub and direct, DNSSEC unsigned/mismatch/expired/multi-signer/DS-to-publish, AXFR over real TCP, CLI exit codes, JSON, -4, IPv6 unreachable). Smoke test over real UDP sockets against an in-process fake server; no external DNS reachable from the sandbox. Design decisions: old servers are the reference (first usable answer), new servers grouped by identical answer, unusable new servers excluded after the apex SOA check to avoid noise, CNAME-type NODATA on the new side counted as flattening (warning), DS match requires the key to sign the DNSKEY RRset, NSEC/NSEC3 proofs not validated (dnsdoctor does it after the switch). rogue-dhcp maintenance (0.1.1): ENETDOWN/ENXIO/ENOBUFS survive in recv, other receive errors become CaptureError (exit 3), bounded memory for --follow (deque observations 10k, 50 offers per server, --write 100k frames) with notes; 4 new tests, ruff/format/pytest pass (131). New ideas: kernel-net-triage (Bash P2), kerberos-audit (PowerShell P2), dns-cutover-check reference mode (P3). Next run: new tool = first remaining P2 row of the new-ideas table (acl-whatif) + maintenance of pmtud-probe (oldest, 2026-11-25)."
+    },
+    {
+      "date": "2027-01-01",
+      "mode": "new-tool+maintenance",
+      "tools_touched": [
+        "flowtrace",
+        "pmtud-probe",
+        "sysnet-presence"
+      ],
+      "result": "success",
+      "notes": "Tool choice: the previous run's note named acl-whatif as next, but the documented rule (P2 rows in table order) gives flowtrace, the first remaining P2 row; flowtrace was built and the rule kept. flowtrace 0.1.0 (Go stdlib only; probe engine derived from pmtud-probe, extended with long-lived per-flow sockets, per-probe TTL and constant ICMP checksums): gofmt/vet/test -race pass (23 engine tests on internal/simnet, probe tests on loopback sockets incl. ICMP ping sockets inside a netns, CLI tests); cross-builds for darwin/windows/arm64. 9-scenario netns lab (6 namespaces, Linux multipath routing with fib_multipath_hash_policy=1) passes repeatedly: healthy ECMP udp/icmp, pinned ports, dead member (nft drop), filtering member (admin-prohibited), silent PMTUD black hole on one member located between hop 2 and hop 3, working PMTUD, default Linux ICMP rate limiting, routing loop. Design decisions: verification of silent flows stays sequential (a parallel version produced a false partial-reach against a rate-limited target in the lab); loss figures are INFO only (Linux rate-limits port unreachable); Linux sources ICMP from the egress interface of the return route, so members can appear to merge on one address (documented). No IPv6 in the sandbox kernel: IPv6 covered by simnet and CI loopback tests only. pmtud-probe maintenance (0.1.2): one connected socket per search instead of one per probe. Root cause found in the ECMP lab: a new socket gets a new source port and a new random sk_txhash, which Linux reuses for ECMP and as the IPv6 flow label; the old binary masked a one-member black hole in 10/12 runs and reported bogus MTUs (1476, 1487) in 2; the new one gave 20x black hole 1400 / 20x healthy 1500 over 40 runs. Regression tests (constant source port, 50 probes on one socket, reopen after Close); gofmt/vet/test -race and the 14-scenario lab pass. sysnet-presence 0.1.15: flowtrace description (every-tool test); ruff and 49 pytest tests pass. shellcheck clean on the lab script. New ideas: vxlan-evpn-audit (Python P2), laps-audit (PowerShell P2), dns64-check (Go P3). Next run: new tool ipam-drift (first remaining P2 row in table order) + maintenance of disk-forecast (oldest, 2026-11-27, never maintained; lldp-mapper ties)."
     }
   ],
   "tools": {
@@ -258,16 +269,16 @@
     },
     "sysnet-presence": {
       "language": "Python",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "created": "2026-10-21",
-      "last_maintenance": "2026-12-30",
+      "last_maintenance": "2027-01-01",
       "path": "tools/discord-presence"
     },
     "pmtud-probe": {
       "language": "Go",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "created": "2026-10-23",
-      "last_maintenance": "2026-11-25"
+      "last_maintenance": "2027-01-01"
     },
     "lldp-mapper": {
       "language": "Python",
@@ -364,6 +375,12 @@
       "version": "0.1.0",
       "created": "2026-12-30",
       "last_maintenance": "2026-12-30"
+    },
+    "flowtrace": {
+      "language": "Go",
+      "version": "0.1.0",
+      "created": "2027-01-01",
+      "last_maintenance": "2027-01-01"
     }
   }
 }

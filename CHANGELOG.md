@@ -7,6 +7,58 @@ and each tool is versioned independently following
 
 ## [Unreleased]
 
+## 2027-01-01
+
+### Added
+
+- **flowtrace 0.1.0** (Go, standard library only): ECMP-aware path tracing
+  and per-path PMTUD black-hole location, without privileges.
+  - Many fixed flows (Paris traceroute): one long-lived socket per flow,
+    UDP with a fixed source port (`--sport-base` to pin them) or ICMP ping
+    sockets with a fixed identifier and a compensation word that keeps the
+    ICMP checksum constant across sequence numbers and sizes (ICMPv6
+    pseudo-header length included); TTL per probe, `IP_RECVERR` error
+    queue, nonce matching, stale answers drained before each probe.
+  - Flows grouped into paths with silent hops as wildcards (ICMP rate
+    limiting does not split paths; a target seen one hop later because its
+    answer was rate limited stays on the same path); fan-outs per router
+    with the MDA stopping rule (6, 11, 16, 21... flows for 1, 2, 3, 4 next
+    hops at 95%).
+  - Findings: paths that never reach the target while others do (flows
+    ending in silence get `--verify` full-TTL probes first), rejections on
+    some members only (with "refuses to forward" when a router filters what
+    it routes), per-packet load balancing, routing loops, load-balancing
+    summary, ICMP rate limiting, target answer rate, RTT imbalance.
+  - `--mtu`: path MTU bisection on one flow per path (jumping to advertised
+    MTUs), silent drops confirmed before they count, then the failing size
+    walked hop by hop with small-probe cross-checks to name the last router
+    that received it and the first that never did; PMTU mismatch between
+    paths.
+  - Text and JSON output, Nagios exit codes 0/1/2/3, IPv4/IPv6, targets from
+    a file, global probe pacing (`--rate`), time budget.
+  - 23 engine tests on a simulated ECMP network, probe tests on loopback
+    sockets, CLI tests, and a 9-scenario netns lab with Linux multipath
+    routing (dead member, filtering member, silent black hole on one member,
+    working PMTUD, default ICMP rate limiting, routing loop).
+
+### Changed
+
+- **sysnet-presence 0.1.15**: description for `flowtrace`.
+
+### Fixed
+
+- **pmtud-probe 0.1.2**: every probe used a fresh socket, so a new source
+  port / echo identifier and a new random kernel flow hash (which Linux
+  reuses for ECMP and as the IPv6 flow label). With per-flow load balancing
+  the probes of one search were spread over several members: a black hole on
+  one member was hidden by retries that happened to take another, or the
+  bisection mixed members and reported a wrong path MTU (1476 or 1487 bytes
+  instead of 1400 in the netns ECMP lab). One connected socket now serves
+  the whole search (stale answers are drained before each probe; the socket
+  is reopened after a local error and closed after the target), so a run
+  measures one member consistently; the README points to `flowtrace --mtu`
+  for the other members.
+
 ## 2026-12-30
 
 ### Added
