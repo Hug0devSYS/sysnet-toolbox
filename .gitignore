@@ -5,6 +5,7 @@ tools/*/dist/
 tools/dnsdoctor/dnsdoctor
 tools/tlsaudit/tlsaudit
 tools/dns-cutover-check/dns-cutover-check
+tools/flowtrace/flowtrace
 *.exe
 *.test
 *.out
