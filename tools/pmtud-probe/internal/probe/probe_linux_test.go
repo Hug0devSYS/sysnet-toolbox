@@ -220,3 +220,74 @@ func closedTCPPort(t *testing.T) int {
 	ln.Close()
 	return p
 }
+
+// Every probe of one prober must leave from the same source port, so that
+// per-flow ECMP/LAG hashing keeps the whole MTU search on one path.
+func TestUDPProbesKeepSourcePort(t *testing.T) {
+	srv, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ports := make(chan int, 16)
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			_, a, err := srv.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			ports <- a.(*net.UDPAddr).Port
+			_, _ = srv.WriteTo([]byte("ok"), a)
+		}
+	}()
+	p, err := New(netip.MustParseAddr("127.0.0.1"), MethodUDP, srv.LocalAddr().(*net.UDPAddr).Port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := p.(*sockProber)
+	var seen []int
+	for _, size := range []int{100, 1500, 64, 9000, 1400} {
+		r, err := p.Probe(context.Background(), size, 2*time.Second)
+		if err != nil || r.Outcome != Reply {
+			t.Fatalf("size %d: %+v %v", size, r, err)
+		}
+		seen = append(seen, <-ports)
+	}
+	for _, port := range seen {
+		if port != seen[0] || port != sp.SourcePort() {
+			t.Fatalf("source ports %v (prober reports %d): must be constant", seen, sp.SourcePort())
+		}
+	}
+
+	// Close releases the socket; a later probe opens a new one.
+	if err := sp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Probe(context.Background(), 200, 2*time.Second)
+	if err != nil || r.Outcome != Reply {
+		t.Fatalf("after Close: %+v %v", r, err)
+	}
+	if got := <-ports; got != sp.SourcePort() {
+		t.Fatalf("source port %d, prober reports %d", got, sp.SourcePort())
+	}
+	_ = sp.Close()
+}
+
+// Answers to earlier probes (late ICMP) must not be taken for the answer
+// to the current one: a closed port answers every probe, so many probes in
+// a row on one socket must all be replies with their own sequence.
+func TestManyProbesOneSocket(t *testing.T) {
+	port := closedUDPPort(t, "udp4", "127.0.0.1:0")
+	p, err := New(netip.MustParseAddr("127.0.0.1"), MethodUDP, port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.(*sockProber).Close()
+	for i := 0; i < 50; i++ {
+		r, err := p.Probe(context.Background(), 64+i*20, time.Second)
+		if err != nil || r.Outcome != Reply {
+			t.Fatalf("probe %d: %+v %v", i, r, err)
+		}
+	}
+}

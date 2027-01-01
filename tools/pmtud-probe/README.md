@@ -152,8 +152,10 @@ IPv4-mapped forms) are probed once.
 
 ## How it works
 
-- Each probe is one datagram of an exact size on a fresh connected socket
-  with `IP_MTU_DISCOVER=IP_PMTUDISC_PROBE` (DF set, the kernel's cached
+- Each probe is one datagram of an exact size on one connected socket
+  kept for the whole search (same source port or echo identifier, same
+  kernel flow hash and IPv6 flow label, so per-flow load balancers keep
+  every probe on one path), with `IP_MTU_DISCOVER=IP_PMTUDISC_PROBE` (DF set, the kernel's cached
   path MTU ignored, so earlier ICMP messages cannot bias the result) and
   `IPV6_DONTFRAG` for IPv6. ICMP errors come back through `IP_RECVERR` /
   `IPV6_RECVERR` with the address of the router that sent them; answers
@@ -204,10 +206,13 @@ MTUs and an unanswered target, with both probe methods.
 - Probes that exceed the local interface MTU are refused by the kernel, so
   the upper bound is the interface MTU unless `--max` is lower. A lower
   route MTU (`ip route ... mtu`) is reported but bypassed by the probes.
-- Equal-cost multipath with different MTUs per path can give a different
-  answer per flow (each probe uses a new source port in UDP mode).
+- With per-flow load balancing (ECMP, LAG), one run measures **one**
+  member: all its probes share one flow, so the answer is consistent, but a
+  black hole on another member is only seen by runs hashed onto it. Use
+  [`flowtrace --mtu`](../flowtrace/) to measure every member and locate the
+  silent hop.
 - No per-hop trace: the router that sends ICMP is reported, but a silent
-  hop is not located (use `tracepath -n` for that).
+  hop is not located (`flowtrace --mtu` does that, per path).
 
 ## Security
 

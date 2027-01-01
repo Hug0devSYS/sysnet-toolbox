@@ -21,7 +21,7 @@ import (
 )
 
 // Version is overridden at build time with -ldflags "-X .../cli.Version=x.y.z".
-var Version = "0.1.1"
+var Version = "0.1.2"
 
 // Exit codes (Nagios/Icinga compatible).
 const (
@@ -389,6 +389,9 @@ func probeAddr(ctx context.Context, target string, a netip.Addr, rt probe.Route,
 				Findings: []pmtu.Finding{{Code: "probe-error", Severity: pmtu.SevUnknown, Message: err.Error()}}}
 		}
 		r := pmtu.Run(ctx, target, p, rt, opt)
+		if c, ok := p.(io.Closer); ok {
+			_ = c.Close()
+		}
 		rep = r
 		if i+1 < len(methods) && isUnreachable(r) {
 			notes = append(notes, pmtu.Finding{Code: "method-fallback", Severity: pmtu.SevInfo,

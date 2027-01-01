@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -43,6 +44,110 @@ type sockProber struct {
 	v6     bool
 	key    uint32
 	seq    atomic.Uint32
+
+	// One connected socket serves every probe of the prober. A new socket
+	// would get a new source port / echo identifier and a new random
+	// sk_txhash, which Linux reuses as the ECMP hash of the packets it
+	// sends and as the IPv6 flow label: with per-flow load balancing the
+	// probes of one search would then be spread over several paths, and a
+	// black hole on one member could be hidden by a retry that happens to
+	// take another one. mu serialises probes on the shared socket.
+	mu    sync.Mutex
+	conn  net.PacketConn
+	rc    syscall.RawConn
+	lport int
+}
+
+// SourcePort returns the source port (UDP) or echo identifier (ICMP) of
+// the probes, 0 before the first probe.
+func (p *sockProber) SourcePort() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.lport
+}
+
+// Close releases the probe socket. A later probe opens a new one.
+func (p *sockProber) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closeLocked()
+}
+
+func (p *sockProber) closeLocked() error {
+	if p.conn == nil {
+		return nil
+	}
+	err := p.conn.Close()
+	p.conn, p.rc = nil, nil
+	return err
+}
+
+// open creates the shared connected socket. ok=false with a Result means
+// the kernel refused to connect for a reason that describes the path (no
+// route...).
+func (p *sockProber) open(size int) (Result, bool, error) {
+	fd, err := p.socket()
+	if err != nil {
+		return Result{}, false, err
+	}
+	port := p.port
+	if p.method == MethodICMP {
+		port = 0
+	}
+	sa, err := p.sockaddr(port)
+	if err != nil {
+		syscall.Close(fd)
+		return Result{}, false, err
+	}
+	if err := syscall.Connect(fd, sa); err != nil {
+		syscall.Close(fd)
+		if res, ok := localSendError(err, size); ok {
+			return res, false, nil
+		}
+		return Result{}, false, fmt.Errorf("connect: %w", err)
+	}
+	if ls, err := syscall.Getsockname(fd); err == nil {
+		switch a := ls.(type) {
+		case *syscall.SockaddrInet4:
+			p.lport = a.Port
+		case *syscall.SockaddrInet6:
+			p.lport = a.Port
+		}
+	}
+	f := os.NewFile(uintptr(fd), "probe")
+	conn, err := net.FilePacketConn(f)
+	f.Close()
+	if err != nil {
+		return Result{}, false, fmt.Errorf("wrapping socket: %w", err)
+	}
+	rc, err := conn.(syscall.Conn).SyscallConn()
+	if err != nil {
+		conn.Close()
+		return Result{}, false, err
+	}
+	p.conn, p.rc = conn, rc
+	return Result{}, true, nil
+}
+
+// drain discards answers to earlier probes (late or duplicated ICMP), so
+// that an answer whose quote is too short to carry the nonce can only
+// belong to the probe in flight.
+func (p *sockProber) drain() {
+	buf := make([]byte, 2048)
+	oob := make([]byte, 512)
+	_ = p.rc.Read(func(fd uintptr) bool {
+		for i := 0; i < 256; i++ {
+			if _, _, _, _, err := syscall.Recvmsg(int(fd), buf, oob, syscall.MSG_ERRQUEUE); err != nil {
+				break
+			}
+		}
+		for i := 0; i < 256; i++ {
+			if _, _, err := syscall.Recvfrom(int(fd), buf, 0); errors.Is(err, syscall.EAGAIN) {
+				break
+			}
+		}
+		return true
+	})
 }
 
 // New returns a Linux prober for target. udpPort is the destination port
@@ -128,8 +233,8 @@ func (p *sockProber) sockaddr(port uint16) (syscall.Sockaddr, error) {
 	return sa, nil
 }
 
-// Probe sends one datagram of exactly size bytes (IP header included) on a
-// fresh connected socket and waits up to timeout for an answer.
+// Probe sends one datagram of exactly size bytes (IP header included) on
+// the prober's connected socket and waits up to timeout for an answer.
 func (p *sockProber) Probe(ctx context.Context, size int, timeout time.Duration) (Result, error) {
 	if size < MinProbe(p.target) || size > 65535 {
 		return Result{}, fmt.Errorf("probe size %d out of range [%d, 65535]", size, MinProbe(p.target))
@@ -137,37 +242,19 @@ func (p *sockProber) Probe(ctx context.Context, size int, timeout time.Duration)
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	fd, err := p.socket()
-	if err != nil {
-		return Result{}, err
-	}
-	port := p.port
-	if p.method == MethodICMP {
-		port = 0
-	}
-	sa, err := p.sockaddr(port)
-	if err != nil {
-		syscall.Close(fd)
-		return Result{}, err
-	}
-	if err := syscall.Connect(fd, sa); err != nil {
-		syscall.Close(fd)
-		if res, ok := localSendError(err, size); ok {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.conn == nil {
+		res, ok, err := p.open(size)
+		if err != nil {
+			return Result{}, err
+		}
+		if !ok {
 			return res, nil
 		}
-		return Result{}, fmt.Errorf("connect: %w", err)
 	}
-	f := os.NewFile(uintptr(fd), "probe")
-	conn, err := net.FilePacketConn(f)
-	f.Close()
-	if err != nil {
-		return Result{}, fmt.Errorf("wrapping socket: %w", err)
-	}
-	defer conn.Close()
-	rc, err := conn.(syscall.Conn).SyscallConn()
-	if err != nil {
-		return Result{}, err
-	}
+	conn, rc := p.conn, p.rc
+	p.drain()
 
 	seq := p.seq.Add(1)
 	nonce := Nonce(p.key, seq)
@@ -209,7 +296,7 @@ func (p *sockProber) Probe(ctx context.Context, size int, timeout time.Duration)
 		buf  = make([]byte, 65536)
 		oob  = make([]byte, 512)
 	)
-	err = rc.Read(func(fd uintptr) bool {
+	err := rc.Read(func(fd uintptr) bool {
 		for {
 			n, oobn, _, _, err := syscall.Recvmsg(int(fd), buf, oob, syscall.MSG_ERRQUEUE)
 			if err == nil {
@@ -248,10 +335,12 @@ func (p *sockProber) Probe(ctx context.Context, size int, timeout time.Duration)
 		res.RTT = rtt
 		return res, nil
 	case rerr != nil:
+		_ = p.closeLocked()
 		return Result{}, rerr
 	case err != nil && ctx.Err() != nil:
 		return Result{}, ctx.Err()
 	case err != nil && !errors.Is(err, os.ErrDeadlineExceeded):
+		_ = p.closeLocked()
 		return Result{}, err
 	}
 	return Result{Outcome: Timeout, Size: size, ICMPType: -1, ICMPCode: -1, RTT: rtt, Detail: "no answer"}, nil
