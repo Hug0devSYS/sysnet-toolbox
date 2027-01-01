@@ -43,6 +43,7 @@ TOOLS = {
     "zonelint": "DNS zone file lint",
     "netcfg-audit": "Network configuration compliance audit",
     "dns-cutover-check": "DNS provider cut-over check",
+    "flowtrace": "ECMP-aware path tracing",
 }
 
 # Launchers skipped when naming the tool: "sudo nftlint --live" is nftlint.
